@@ -1637,16 +1637,15 @@
 #view-photos .sb-root .plate[aria-current="true"] .p {color:var(--earth)}
 
 #view-photos #stateArea[hidden] { display: none; }
-#view-photos .sb-root { left: 50%; transform: translateX(-50%); width: min(1280px, calc(100vw - 28px)); }
-#view-photos .sb-root .sb-3d { max-width: 1120px; }
+#view-photos .sb-root .sb-3d { max-width: 800px; }
 #view-photos .sb-root { position: relative; font-family: var(--font); color: var(--ink); padding: 20px 12px 28px; border-radius: 26px; background: linear-gradient(180deg, rgba(247,242,232,0.94), rgba(243,236,222,0.90)); box-shadow: 0 24px 50px rgba(43,35,80,0.18), inset 0 0 0 1px rgba(120,96,50,0.14); overflow: hidden; }
 #view-photos .sb-root[hidden] { display: none; }
 #view-photos .grid[hidden] { display: none; }
 #view-photos .sb-root .botany { position: absolute; z-index: 0; pointer-events: none; }
 #view-photos .sb-root .sb-book { border-radius: 5px; box-shadow: 0 26px 54px rgba(30, 22, 10, 0.30), 0 4px 14px rgba(30, 22, 10, 0.18); }
 #view-photos .sb-root .sb-full img, #view-photos .sb-root .sb-half-img { border-radius: 5px; }
-#view-photos .sb-root .sb-full img { height: 100%; object-fit: cover; }
-#view-photos .sb-root .sb-half-img { height: 100%; object-fit: cover; }
+#view-photos .sb-root .sb-full img { height: 100%; object-fit: contain; background: #f4ecdc; }
+#view-photos .sb-root .sb-half-img { height: 100%; object-fit: contain; background: #f4ecdc; }
 #view-photos .sb-root .face { background-size: var(--bw) 100%; }
 #view-photos .sb-index { max-width: 880px; margin: 2.2rem auto 0; position: relative; z-index: 2; }
 #view-photos .sb-index-title { font-family: var(--display); font-weight: 400; font-size: 1.35rem; margin: 0 0 0.4rem; color: var(--ink); }
@@ -1906,8 +1905,6 @@
       <div id="stateArea"></div>
       <div class="grid" id="grid" aria-live="polite"></div>
       <div class="sb-root" id="sbRoot" hidden>
-        <img class="botany l" src="botany-left.png" alt="" aria-hidden="true">
-        <img class="botany r" src="botany-right.png" alt="" aria-hidden="true">
         <div class="sb-wrap" id="sbWrap">
           <div class="sb-stage" id="sbStage">
             <button class="sb-arrow left" id="sbLeft" aria-label="trang trước">
@@ -4038,37 +4035,47 @@
       var sbOpenBtn = document.getElementById("sbOpen");
       var sbItems = [];
       var sbNormCache = {};
-      function sbNormalize(src) {
-        if (!src) return Promise.resolve(src);
-        if (sbNormCache[src]) return sbNormCache[src];
-        sbNormCache[src] = new Promise(function (resolve) {
+      function sbTryNorm(u) {
+        return new Promise(function (resolve) {
           var done = false;
-          function fin(u) { if (!done) { done = true; resolve(u); } }
-          setTimeout(function () { fin(src); }, 9000);
+          function fin(v) { if (!done) { done = true; resolve(v); } }
+          setTimeout(function () { fin(null); }, 9000);
           var im = new Image();
           im.crossOrigin = "anonymous";
           im.onload = function () {
             try {
+              if (!im.naturalWidth || !im.naturalHeight) { fin(null); return; }
               var W = 1760, H = 840;
               var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
               var cx2 = cv.getContext("2d");
-              cx2.fillStyle = "#f3ead9"; cx2.fillRect(0, 0, W, H);
-              var sc = Math.max(W / im.naturalWidth, H / im.naturalHeight);
-              var w = im.naturalWidth * sc, h = im.naturalHeight * sc;
-              cx2.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
-              if (cv.toBlob) cv.toBlob(function (b) { fin(b ? URL.createObjectURL(b) : src); }, "image/jpeg", 0.85);
-              else fin(src);
-            } catch (e) { fin(src); }
+              cx2.fillStyle = "#f4ecdc"; cx2.fillRect(0, 0, W, H);
+              /* contain: thu vua khung de thay TRON VEN anh, phan thua la
+                 nen giay — khong cat xén anh cua nhom nua */
+              var sc = Math.min(W / im.naturalWidth, H / im.naturalHeight);
+              var w = Math.round(im.naturalWidth * sc), h = Math.round(im.naturalHeight * sc);
+              cx2.drawImage(im, Math.round((W - w) / 2), Math.round((H - h) / 2), w, h);
+              if (cv.toBlob) cv.toBlob(function (b) { fin(b ? URL.createObjectURL(b) : null); }, "image/jpeg", 0.88);
+              else fin(null);
+            } catch (e) { fin(null); }
           };
-          im.onerror = function () { fin(src); };
-          im.src = src;
+          im.onerror = function () { fin(null); };
+          im.src = u;
         });
-        return sbNormCache[src];
+      }
+      function sbNormalize(src, alt) {
+        if (!src) return Promise.resolve(src);
+        var key = src + "|" + (alt || "");
+        if (sbNormCache[key]) return sbNormCache[key];
+        sbNormCache[key] = sbTryNorm(src).then(function (u) {
+          if (u) return u;
+          return (alt && alt !== src) ? sbTryNorm(alt) : null;
+        }).then(function (u) { return u || src; });
+        return sbNormCache[key];
       }
       function buildBook() {
         var items = files.map(function (f, i) {
           var vid = (f.kind === "video" || (f.mimeType || "").indexOf("video/") === 0);
-          return { src: vid ? f.thumb : (f.view || f.thumb), title: f.name || "", place: fmtDate(f.createdTime) || "", fileIndex: i, sample: false };
+          return { src: vid ? f.thumb : (f.view || f.thumb), alt: vid ? f.view : f.thumb, title: f.name || "", place: fmtDate(f.createdTime) || "", fileIndex: i, sample: false };
         });
         if (items.length < 6) {
           SAMPLE_ITEMS.slice(0, Math.min(SAMPLE_ITEMS.length, 6 - items.length)).forEach(function (sf) {
@@ -4077,7 +4084,7 @@
         }
         sbItems = items;
         applyViewMode();
-        Promise.all(items.map(function (it) { return sbNormalize(it.src); })).then(function (urls) {
+        Promise.all(items.map(function (it) { return sbNormalize(it.src, it.alt); })).then(function (urls) {
           var pages = items.map(function (it, i) { return { url: urls[i], title: it.title, place: it.place }; });
           if (window.__sb) window.__sb.setItems(pages);
           else window.__sbPending = pages;
@@ -4123,7 +4130,7 @@
         else if (kind === "city") shapes = '<g fill="#5a4a8a" opacity="0.9"><rect x="30" y="330" width="90" height="438"/><rect x="150" y="250" width="110" height="518"/><rect x="290" y="380" width="80" height="388"/><rect x="400" y="290" width="100" height="478"/><rect x="520" y="360" width="70" height="408"/></g><g fill="#ffe9a8"><rect x="180" y="300" width="16" height="20"/><rect x="215" y="350" width="16" height="20"/><rect x="430" y="340" width="16" height="20"/><rect x="60" y="390" width="16" height="20"/><rect x="320" y="430" width="14" height="18"/></g>';
         else if (kind === "balloon") shapes = '<g><ellipse cx="150" cy="230" rx="52" ry="64" fill="#ff8fab"/><path d="M118 282 L182 282 L168 330 L132 330 Z" fill="#a26769"/><ellipse cx="430" cy="170" rx="38" ry="48" fill="#ffb703"/><path d="M406 208 L454 208 L444 242 L416 242 Z" fill="#7f5539"/><ellipse cx="330" cy="330" rx="26" ry="33" fill="#8ecae6"/><path d="M314 356 L346 356 L339 380 L321 380 Z" fill="#606c38"/></g><path d="M0 768 L0 620 L200 540 L420 620 L600 560 L600 768 Z" fill="#84a98c" opacity="0.9"/>';
         else shapes = '<path d="M0 768 L0 500 L170 330 L320 480 L450 300 L600 470 L600 768 Z" fill="#8a7ca8" opacity="0.85"/><path d="M0 768 L0 600 L220 470 L400 590 L600 500 L600 768 Z" fill="#6d5a94"/>';
-        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 768">'
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="768" viewBox="0 0 600 768">'
           + '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs>'
           + '<rect width="600" height="768" fill="url(#g)"/>'
           + (sun ? '<circle cx="' + sun[0] + '" cy="' + sun[1] + '" r="' + sun[2] + '" fill="#fff3b0" opacity="0.95"/>' : "")
