@@ -202,7 +202,13 @@
       .dock-item:focus-visible, .dock-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .dock-item.is-active { background: transparent; box-shadow: none; }
 
-      .dock-item.is-off { opacity: .5; }
+      .dock-item.is-off { opacity: .45; filter: saturate(.35); }
+      /* Âm thanh đang BẬT: nút trên menu dọc sáng lên — nền trắng, icon tím, quầng sáng nhẹ */
+      .dock-item.is-on {
+        background: #ffffff; color: var(--accent);
+        box-shadow: 0 8px 22px rgba(108,76,241,0.30), 0 0 0 1px rgba(255,255,255,0.75), inset 0 1px 0 rgba(255,255,255,0.95);
+      }
+      .side-dock:not(.is-open) .dock-item.is-on { border-radius: 9999px; }
       .dock-sep { width: 22px; height: 1px; background: rgba(43,35,80,0.14); margin: 3px auto; flex: none; transition: width .4s ease; }
       .side-dock.is-open .dock-sep { width: 100%; }
       .dock-tip {
@@ -1072,7 +1078,7 @@
 #view-photos {
         font-family: var(--font-body);
         color: var(--text);
-        background: var(--bg);
+        background: transparent; /* dùng chung nền ảnh nhóm với trang Lịch rảnh */
         min-height: 100vh;
         -webkit-font-smoothing: antialiased;
       }
@@ -1361,7 +1367,6 @@
       main[hidden] { display: none; }
       #view-photos { position: relative; z-index: 1; }
       #view-photos[hidden] { display: none; }
-      body.ph-view .bg-wrap, body.ph-view #aurora { display: none; }
       body.ph-view #calPickBtn { display: none; }
     </style>
   </head>
@@ -1519,7 +1524,6 @@
 
     <!-- ===== Trang Ảnh nhóm (trang riêng trong web gộp) ===== -->
     <div id="view-photos" hidden>
-      <canvas id="ph-aurora" width="96" height="96"></canvas>
     <script>
       /* Aurora (nen pastel troi, giong trang chinh) - chi troi tu nhien, khong theo chuot. */
       (function () {
@@ -1564,14 +1568,6 @@
       })();
     </script>
     <div class="wrap">
-
-      <div class="topbar">
-        <span class="spacer"></span>
-        <button class="sound-btn" id="soundToggle" type="button" aria-pressed="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9 9 0 0 1 0 13.2"/></svg>
-          <span id="soundToggleLabel">Âm thanh: Bật</span>
-        </button>
-      </div>
 
       <h1>Ảnh nhóm <span class="accent">Lăng nhăng</span></h1>
       <p class="lede" id="lede">Ảnh và video đi chơi, ảnh dìm, ảnh đẹp của cả nhóm — tải lên đây là lưu thẳng vào thư mục Drive của nhóm, ai có link cũng xem và tải về được.</p>
@@ -3000,6 +2996,7 @@
         if (dockSound) {
           dockSound.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
           dockSound.classList.toggle("is-off", !soundEnabled);
+          dockSound.classList.toggle("is-on", soundEnabled);
         }
         var b = document.getElementById("sound-toggle-btn");
         if (!b) return;
@@ -3022,7 +3019,7 @@
       document.addEventListener("click", function (e) {
         if (e.target && e.target.tagName === "INPUT") return;
         if (e.target && e.target.closest && e.target.closest("#view-photos")) return; /* trang Ảnh nhóm có tiếng pop riêng */
-        var t = e.target && e.target.closest ? e.target.closest("button, label.btn-accent") : null;
+        var t = e.target && e.target.closest ? e.target.closest("button, label.btn-accent, a[data-view-link]") : null;
         if (!t) return;
         playClick(t.id === "sound-toggle-btn" || t.getAttribute("data-dock-action") === "sound");
       });
@@ -3562,18 +3559,6 @@
         if (label) label.textContent = soundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
         b.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
       }
-      document.getElementById("soundToggle").addEventListener("click", function () {
-        try { soundEnabled = window.localStorage.getItem(SOUND_KEY) !== "0"; } catch (e) {}
-        soundEnabled = !soundEnabled;
-        try { window.localStorage.setItem(SOUND_KEY, soundEnabled ? "1" : "0"); } catch (e) {}
-        updateSoundBtn();
-        var dockSoundBtn = document.querySelector('[data-dock-action="sound"]');
-        if (dockSoundBtn) {
-          dockSoundBtn.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
-          dockSoundBtn.classList.toggle("is-off", !soundEnabled);
-        }
-        pop(true);
-      });
       updateSoundBtn();
 
       /* ---------- Toast ---------- */
