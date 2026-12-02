@@ -119,6 +119,124 @@
       .back-btn:active, .sound-btn:active { transform: scale(0.96); }
       .topbar .spacer { flex: 1; }
 
+/* ---- Menu dọc chuyển trang (Glassy Sidebar) ----
+         Theo video Glassy Sidebar V10 (@paulcodes4): thanh viên nang kính mờ
+         nổi bên trái, thu gọn chỉ có icon; bấm nút ở đỉnh là nở rộng ra,
+         nhãn chữ trượt + mờ dần vào cạnh icon, hàng đang hover/active thành
+         dải trắng chữ tối; bên phải sidebar có dải trắng hẹp dính liền,
+         ghi dọc tên trang đang xem. Đã đổi sang phong cách của trang:
+         kính pastel, tím accent, bo tròn lớn, easing --ux-spring. */
+      .side-dock {
+        position: fixed; left: 14px; top: 50%; z-index: 90;
+        transform: translateY(-50%);
+        width: 60px; max-height: 88vh; overflow: visible;
+        display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+        padding: 10px 9px; border-radius: 9999px;
+        background: var(--glass-bg);
+        -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+        border: 1px solid var(--glass-border);
+        box-shadow: var(--glass-shadow), var(--glass-edge);
+        transition: width .5s cubic-bezier(.2,.8,.2,1), border-radius .5s cubic-bezier(.2,.8,.2,1), padding .5s cubic-bezier(.2,.8,.2,1);
+        animation: dock-in .7s cubic-bezier(.34,1.45,.64,1) both;
+      }
+      @keyframes dock-in { from { opacity: 0; transform: translate(-18px, -50%); } }
+      .side-dock.is-open { width: 252px; border-radius: 34px; padding: 14px 12px; }
+      .dock-head {
+        position: relative;
+        display: flex; align-items: center; gap: 10px; width: 100%;
+        padding: 0; min-height: 42px; border-radius: 9999px; text-align: left;
+      }
+      .dock-logo {
+        width: 42px; height: 42px; border-radius: 9999px; flex: none;
+        display: grid; place-items: center;
+        font-family: var(--font-display); font-size: 1.25rem; font-weight: 800;
+        background: #fff; color: var(--accent);
+        box-shadow: 0 6px 16px rgba(108,76,241,0.25), var(--glass-edge);
+        transition: transform .35s cubic-bezier(.34,1.45,.64,1);
+      }
+
+      .dock-head-text { flex: 1; min-width: 0; display: none; flex-direction: column; line-height: 1.2; }
+      .side-dock.is-open .dock-head-text { display: flex; animation: dock-fade .35s ease .15s both; }
+      .dock-head-text strong { font-family: var(--font-display); font-size: 1.0625rem; font-weight: 800; color: var(--text); white-space: nowrap; }
+      .dock-head-text small { font-size: .75rem; font-weight: 600; color: var(--dim); white-space: nowrap; }
+      .dock-chev { display: none; flex: none; color: var(--dim); transition: transform .4s cubic-bezier(.34,1.45,.64,1); }
+      .side-dock.is-open .dock-chev { display: grid; place-items: center; animation: dock-fade .35s ease .15s both; }
+      .side-dock.is-open .dock-chev svg { transform: rotate(180deg); }
+      @keyframes dock-fade { from { opacity: 0; transform: translateX(-6px); } }
+      .dock-item {
+        position: relative; width: 42px; height: 42px; min-height: 42px; flex: none;
+        border-radius: 9999px; display: flex; align-items: center; justify-content: center; gap: 11px;
+        color: var(--dim); text-decoration: none; padding: 0;
+        transition: width .5s cubic-bezier(.2,.8,.2,1), transform .35s cubic-bezier(.34,1.45,.64,1), background-color .25s ease, color .25s, box-shadow .25s;
+        animation: dock-item-in .55s cubic-bezier(.34,1.45,.64,1) both; animation-delay: calc(120ms + var(--i, 0) * 70ms);
+      }
+      .dock-item svg { flex: none; }
+      @keyframes dock-item-in { from { opacity: 0; transform: translateY(10px); } }
+      .side-dock.is-open .dock-item { width: 100%; justify-content: flex-start; padding: 0 14px; }
+      .dock-label {
+        display: none; font-family: var(--font-display); font-size: 1rem; font-weight: 700;
+        white-space: nowrap; color: inherit;
+      }
+      .side-dock.is-open .dock-label { display: block; animation: dock-fade .35s ease calc(.12s + var(--i, 0) * 45ms) both; }
+      .dock-item:hover, .dock-item:focus-visible { background: rgba(255,255,255,0.35); }
+      .side-dock.js-pill .dock-item:hover, .side-dock.js-pill .dock-item:focus-visible { background: transparent; }
+      .dock-item:active { transform: scale(.96); }
+      .dock-item:focus-visible, .dock-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .dock-item.is-active { background: transparent; box-shadow: none; }
+
+      .dock-item.is-off { opacity: .5; }
+      .dock-sep { width: 22px; height: 1px; background: rgba(43,35,80,0.14); margin: 3px auto; flex: none; transition: width .4s ease; }
+      .side-dock.is-open .dock-sep { width: 100%; }
+      .dock-tip {
+        position: absolute; left: calc(100% + 14px); top: 50%;
+        transform: translate(-6px, -50%); opacity: 0; pointer-events: none;
+        white-space: nowrap; font-family: var(--font-display); font-size: .9375rem; font-weight: 700;
+        color: var(--text); background: rgba(255,255,255,0.92);
+        border: 1px solid var(--glass-border); border-radius: 9999px; padding: .375rem .875rem;
+        box-shadow: 0 10px 24px rgba(43,35,80,0.16), var(--glass-edge);
+        transition: opacity .25s ease, transform .3s cubic-bezier(.34,1.45,.64,1);
+      }
+      .side-dock:not(.is-open) .dock-head:hover .dock-tip, .side-dock:not(.is-open) .dock-head:focus-visible .dock-tip { opacity: 1; transform: translate(0, -50%); }
+      .dock-head .dock-tip { left: calc(100% + 2px); }
+      /* Dai trang hep dinh lien o mep phai khi mo rong, ghi doc ten trang dang xem. */
+      .dock-strip {
+        position: absolute; top: 26px; bottom: 26px; right: -13px; z-index: -1;
+        width: 26px; border-radius: 9999px; background: #fff;
+        box-shadow: 0 14px 30px rgba(43,35,80,0.20), var(--glass-edge);
+        display: flex; align-items: center; justify-content: center;
+        opacity: 0; transform: translateX(-10px); pointer-events: none;
+        transition: opacity .35s ease .18s, transform .45s cubic-bezier(.34,1.45,.64,1) .18s;
+      }
+      .dock-strip::before { content: ""; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+      .dock-strip span {
+        writing-mode: vertical-rl; letter-spacing: .32em;
+        font-family: var(--font-display); font-size: .6875rem; font-weight: 800; color: var(--accent);
+        text-transform: uppercase; white-space: nowrap; padding-top: 14px;
+      }
+      .side-dock.is-open .dock-strip { opacity: 1; transform: none; }
+/* Pill trắng trượt dọc — hiệu ứng hover/active của video Glassy Sidebar:
+         chỉ MỘT pill trắng duy nhất, trượt dọc giữa các hàng (không phải mỗi
+         hàng tự sáng), hàng nằm trên pill thì icon + chữ chuyển sang tối.
+         Thu gọn: pill là vòng tròn trắng sau icon đang chọn. */
+      .dock-pill {
+        position: absolute; z-index: 0; left: 9px; width: 42px; height: 42px;
+        border-radius: 9999px; background: #fff; opacity: 0; pointer-events: none;
+        box-shadow: 0 10px 22px rgba(43,35,80,0.18), var(--glass-edge);
+        transition: top .38s cubic-bezier(.25,1,.35,1), height .3s ease, left .5s cubic-bezier(.2,.8,.2,1), right .5s cubic-bezier(.2,.8,.2,1), width .5s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
+      }
+      .side-dock.is-open .dock-pill { left: 12px; right: 12px; width: auto; }
+      .dock-head, .dock-item, .dock-sep { z-index: 1; }
+      .side-dock.dock-boot, .side-dock.dock-boot *, .side-dock.dock-boot .dock-pill { transition: none !important; animation: none !important; }
+      .dock-item.is-pill-on { color: var(--text); }
+      @media (max-width: 640px) {
+        .side-dock { left: 8px; }
+        .side-dock.is-open { width: min(252px, calc(100vw - 44px)); }
+        .dock-tip { display: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .side-dock, .dock-item, .dock-item *, .dock-strip { animation: none !important; transition: none !important; }
+      }
+
       h1 {
         font-family: var(--font-display);
         font-size: clamp(30px, 6vw, 42px);
@@ -411,6 +529,22 @@
       })();
     </script>
     <div class="wrap">
+      <!-- Menu dọc Glassy Sidebar: thu gọn chỉ icon, bấm nút trên cùng là nở rộng ra nhãn chữ -->
+      <nav class="side-dock" id="sideDock" aria-label="Menu chuyển trang">
+        <span class="dock-pill" aria-hidden="true"></span>
+        <button class="dock-head" type="button" id="dockToggle" aria-expanded="false" aria-label="Mở rộng menu">
+          <span class="dock-logo" aria-hidden="true">L</span>
+          <span class="dock-head-text"><strong>Ảnh nhóm</strong><small>Ảnh của cả nhóm</small></span>
+          <span class="dock-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
+          <span class="dock-tip">Mở rộng</span>
+        </button>
+        <a class="dock-item" style="--i:0" href="https://lich-ranh.pages.dev/" aria-label="Chuyển sang web Lịch rảnh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="4"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span class="dock-label">Lịch rảnh</span><span class="dock-tip">Lịch rảnh</span></a>
+        <a class="dock-item is-active" style="--i:1" href="photos.html" aria-current="page" aria-label="Ảnh nhóm — trang đang xem"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg><span class="dock-label">Ảnh nhóm</span><span class="dock-tip">Ảnh nhóm</span></a>
+        <span class="dock-sep" aria-hidden="true"></span>
+        <button class="dock-item" style="--i:2" type="button" data-dock-action="sound" aria-label="Bật hoặc tắt âm thanh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9 9 0 0 1 0 13.2"/></svg><span class="dock-label">Âm thanh</span><span class="dock-tip">Âm thanh</span></button>
+        <span class="dock-strip" aria-hidden="true"><span>Ảnh nhóm</span></span>
+      </nav>
+
       <div class="topbar">
         <a class="back-btn" href="https://lich-ranh.pages.dev/" aria-label="Quay lại trang Lịch rảnh">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
@@ -1239,6 +1373,78 @@
         }
         var title = document.querySelector("h1");
         if (title) ripple(title);
+      })();
+    </script>
+    <script>
+      /* Menu dọc: nút Âm thanh trong dock bấm thay cho nút gốc ở thanh trên. */
+      (function () {
+        var sound = document.getElementById("soundToggle");
+        document.querySelectorAll("[data-dock-action='sound']").forEach(function (btn) {
+          btn.addEventListener("click", function () { if (sound) sound.click(); });
+        });
+      })();
+    </script>
+<script>
+      /* Menu dọc Glassy Sidebar: vào trang luôn thu gọn như video; bấm nút
+         trên cùng để nở / thu. Pill trắng trượt dọc theo hàng đang di chuột,
+         rời chuột thì pill trượt về hàng đang chọn; dải trắng bên phải ghi
+         dọc tên hàng pill đang nằm. Lúc mới vào: tắt transition (dock-boot)
+         để pill đậu ngay đúng chỗ, không chạy / nhấp nháy từ trạng thái cũ. */
+      (function () {
+        var dock = document.getElementById("sideDock");
+        var btn = document.getElementById("dockToggle");
+        if (!dock || !btn) return;
+        dock.classList.add("js-pill", "dock-boot");
+        var pill = dock.querySelector(".dock-pill");
+        var stripLabel = dock.querySelector(".dock-strip span");
+        var items = Array.prototype.slice.call(dock.querySelectorAll(".dock-item"));
+        var activeItem = dock.querySelector(".dock-item.is-active") || items[0];
+        function labelOf(item) {
+          var l = item ? item.querySelector(".dock-label") : null;
+          return l ? l.textContent : "";
+        }
+        function movePill(item) {
+          if (!pill || !item) return;
+          var d = dock.getBoundingClientRect();
+          var r = item.getBoundingClientRect();
+          pill.style.top = (r.top - d.top) + "px";
+          pill.style.height = r.height + "px";
+          pill.style.opacity = "1";
+          items.forEach(function (it) { it.classList.toggle("is-pill-on", it === item); });
+          if (stripLabel) stripLabel.textContent = labelOf(item);
+        }
+        function toActive() { movePill(activeItem); }
+        items.forEach(function (item) {
+          item.addEventListener("mouseenter", function () { movePill(item); });
+          item.addEventListener("focus", function () { movePill(item); });
+          item.addEventListener("click", function () { movePill(item); });
+        });
+        dock.addEventListener("mouseleave", toActive);
+        dock.addEventListener("focusout", function (e) { if (!dock.contains(e.relatedTarget)) toActive(); });
+        function setOpen(open) {
+          dock.classList.toggle("is-open", open);
+          btn.setAttribute("aria-expanded", open ? "true" : "false");
+          btn.setAttribute("aria-label", open ? "Thu gọn menu" : "Mở rộng menu");
+          requestAnimationFrame(toActive);
+          setTimeout(toActive, 560);
+        }
+        btn.addEventListener("click", function () { setOpen(!dock.classList.contains("is-open")); });
+        window.addEventListener("resize", toActive);
+        window.addEventListener("load", toActive);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(toActive);
+        /* Sau màn chào (body.entered) các icon chạy hiệu ứng nổi lên xong thì
+           căn lại pill lần nữa cho khớp. */
+        if ("MutationObserver" in window) {
+          var mo = new MutationObserver(function () {
+            if (document.body.classList.contains("entered")) { setTimeout(toActive, 1000); mo.disconnect(); }
+          });
+          mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+        }
+        toActive();
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { dock.classList.remove("dock-boot"); });
+        });
+        setTimeout(toActive, 1200);
       })();
     </script>
   </body>
