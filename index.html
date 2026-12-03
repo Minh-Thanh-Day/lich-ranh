@@ -1966,6 +1966,7 @@
 
     <div class="toast" id="toast" role="status"></div>
     </div>
+    </div>
 
     <div id="dialog-root"></div>
 
@@ -2798,9 +2799,15 @@
       function openBudgetDialog(person) {
         formError = null;
         var current = budgetOf(person.id);
+        var budgetLabel = "Số tiền cho " + monthLabel(state.activeMonth) + " (VNĐ)";
+        var budgetSpans = "";
+        for (var bi = 0; bi < budgetLabel.length; bi++) {
+          budgetSpans += '<span style="transition-delay:' + (bi * 30) + 'ms">' + esc(budgetLabel.charAt(bi)) + '</span>';
+        }
         openDialog("Tiền của " + person.name,
-          '<label class="field-label" for="budget-amount">Số tiền cho ' + monthLabel(state.activeMonth) + ' (VNĐ)</label>' +
-          '<input id="budget-amount" class="field big" type="text" inputmode="numeric" value="' + (current != null ? moneyFmt.format(current) : "") + '" placeholder="Ví dụ: 500.000" />' +
+          '<!-- From Uiverse.io by liyaxu123 - https://uiverse.io/liyaxu123/warm-eel-62 -->' +
+          '<div class="uiverse-rename"><input id="budget-amount" class="uiverse-rename-input" type="text" inputmode="numeric" value="' + (current != null ? moneyFmt.format(current) : "") + '" required />' +
+          '<label>' + budgetSpans + '</label></div>' +
           '<div class="form-error-slot"></div>' +
           '<div class="dialog-actions">' +
           (current != null ? '<button type="button" class="btn-delete-text" id="dlg-clear">Xoá tiền</button>' : "") +
