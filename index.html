@@ -1657,8 +1657,669 @@
       #view-photos[hidden] { display: none; }
       body.ph-view #calPickBtn { display: none; }
     </style>
+    <style id="gate-style">
+
+      /* --- Cổng vào bằng ngày sinh (Liquid Glass kiểu iOS) ---
+         Kính mờ phủ trên nền ảnh nhóm: blur mạnh + saturate, viền sáng
+         specular ở cạnh trên/trái, bóng đổ mềm. Chỉ là khoá nhẹ cho nhóm:
+         ngày sinh đúng -> vào bản thật; ngày sinh lạ -> bản giả trống.
+         Phần ô nhập số được port từ Lucian UX/UI Prompt #406 (bên dưới). */
+      .gate {
+        position: fixed; inset: 0; z-index: 300;
+        display: none; align-items: center; justify-content: center;
+        padding: 1rem; padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        background: linear-gradient(165deg, rgba(43, 35, 80, 0.10), rgba(43, 35, 80, 0.20));
+        opacity: 1; transition: opacity 0.45s ease;
+      }
+      .gate.is-shown { display: flex; }
+      .gate.is-out { opacity: 0; pointer-events: none; }
+      body.gate-locked { overflow: hidden; }
+      .gate-card {
+        position: relative; width: min(430px, calc(100vw - 2rem));
+        padding: 30px 22px 24px; border-radius: 38px; text-align: center;
+        color: var(--text);
+        background: linear-gradient(150deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.22) 45%, rgba(255,255,255,0.38) 100%);
+        -webkit-backdrop-filter: blur(30px) saturate(190%) brightness(1.06);
+        backdrop-filter: blur(30px) saturate(190%) brightness(1.06);
+        border: 1px solid rgba(255,255,255,0.65);
+        box-shadow:
+          inset 0 1px 1px rgba(255,255,255,0.9),
+          inset 0 -1px 1px rgba(255,255,255,0.35),
+          inset 1px 0 1px rgba(255,255,255,0.35),
+          0 30px 70px rgba(64, 42, 160, 0.28),
+          0 4px 18px rgba(64, 42, 160, 0.12);
+      }
+      .gate.is-shown .gate-card { animation: gate-in 0.7s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+      @keyframes gate-in {
+        from { opacity: 0; transform: translateY(26px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .gate-shine {
+        position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+        background: radial-gradient(120% 60% at 50% -10%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%);
+      }
+      .gate-badge {
+        display: inline-flex; align-items: center; gap: 0.45rem;
+        padding: 0.32rem 0.8rem; border-radius: 999px;
+        background: rgba(255,255,255,0.45); border: 1px solid rgba(255,255,255,0.7);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.8);
+        font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: var(--text);
+      }
+      .gate-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(31, 175, 122, 0.22); }
+      .gate-title {
+        font-family: var(--font-display); font-weight: 700;
+        font-size: 2.1rem; line-height: 1.1; margin: 0.9rem 0 0.35rem;
+      }
+      .gate-sub { margin: 0 auto 1.15rem; max-width: 19rem; color: var(--dim); font-size: 0.95rem; line-height: 1.45; }
+      .gate-dob-cap { margin: 0.55rem 0 0; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+      .gate-hint { min-height: 1.35rem; margin: 0.55rem 0 0; font-size: 0.9rem; font-weight: 600; color: var(--danger-ink); }
+      .gate-hint.is-ok { color: var(--green-ink); }
+      /* Bản giả (decoy): ẩn lối vào Ảnh nhóm, chừa nút nhập lại ngày sinh */
+      body.gate-decoy [data-view-link="photos"] { display: none !important; }
+      .gate-reenter {
+        position: fixed; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 85;
+        display: inline-flex; align-items: center; gap: 0.45rem;
+        padding: 0.6rem 1rem; border-radius: 999px; cursor: pointer;
+        font-family: var(--font-body); font-weight: 600; font-size: 0.85rem; color: var(--text);
+        background: linear-gradient(150deg, rgba(255,255,255,0.6), rgba(255,255,255,0.3));
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        backdrop-filter: blur(18px) saturate(180%);
+        border: 1px solid rgba(255,255,255,0.65);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 10px 24px rgba(64, 42, 160, 0.18);
+        transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .gate-reenter:active { transform: scale(0.95); }
+      @media (prefers-reduced-motion: reduce) {
+        .gate.is-shown .gate-card { animation: none; }
+        .gate { transition: none; }
+      }
+
+      /* Lucian UX/UI Prompt #406 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#406
+         Port: ô nhập mã 6 số -> 8 ô ngày sinh (2-2-4, chừa khoảng nhóm
+         Ngày/Tháng/Năm), thu nhỏ ô cho vừa thẻ kính và màn hình 375px;
+         giữ nguyên chuyển động pop / wave / shake / merge-check của gốc,
+         màu theo bộ token --ux-* của web (đã map sang palette của trang). */
+      .u406 { --gb: 31px; position: relative; display: grid; place-items: center; }
+      @media (min-width: 520px) { .u406 { --gb: 38px; } }
+      .u406-wrap { position: relative; }
+      .u406-row { position: relative; display: flex; gap: 5px; }
+      .u406-row .u406-b:nth-child(3), .u406-row .u406-b:nth-child(5) { margin-left: 9px; }
+      .u406-row.is-shake { animation: u406-shake .45s cubic-bezier(.36,.07,.19,.97); }
+      @keyframes u406-shake { 15% { transform: translateX(-8px); } 35% { transform: translateX(7px); } 55% { transform: translateX(-4px); } 75% { transform: translateX(2px); } }
+      .u406-b { position: relative; flex: none; width: var(--gb); height: calc(var(--gb) + 13px); border-radius: 11px; background: var(--ux-surface); box-shadow: inset 0 0 0 1px var(--ux-line-2); transition: box-shadow .2s, background .3s, transform .55s var(--ux-spring), opacity .3s; transition-delay: 0s, 0s, calc(var(--d, 0) * 35ms), calc(var(--d, 0) * 35ms); }
+      .u406-b:hover { box-shadow: inset 0 0 0 1px var(--ux-ink-3); }
+      .u406-b.is-fill { box-shadow: inset 0 0 0 1px var(--ux-ink-3); }
+      .u406-b.is-cur { box-shadow: inset 0 0 0 1.5px var(--ux-accent), 0 0 0 4px var(--ux-accent-soft); }
+      .u406-in { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 11px; background: none; text-align: center; font-size: 20px; color: transparent; caret-color: var(--ux-accent); outline: none; }
+      .u406 .u406-in:focus-visible { outline: none; }
+      .u406-g { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ux-ink); pointer-events: none; }
+      @media (min-width: 520px) { .u406-in, .u406-g { font-size: 22px; } }
+      .u406-g.is-pop { animation: u406-pop .45s var(--ux-spring); }
+      @keyframes u406-pop { from { opacity: 0; transform: translateY(10px) scale(.4); } }
+      .u406-row.is-err .u406-b { box-shadow: inset 0 0 0 1px var(--ux-danger); background: color-mix(in srgb, var(--ux-danger) 7%, var(--ux-surface)); }
+      .u406-row.is-busy .u406-b { animation: u406-wave .8s var(--ux-ease) infinite; animation-delay: calc(var(--i) * 70ms); }
+      @keyframes u406-wave { 40% { transform: translateY(-4px); } }
+      .u406-row.is-merge .u406-b { transform: translateX(var(--mx)) scale(.35); opacity: 0; background: var(--ux-mint); box-shadow: none; }
+      .u406-row.is-merge .u406-g { opacity: 0; transition: opacity .15s; }
+      .u406-ck { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; opacity: 0; transform: scale(.2); pointer-events: none; transition: transform .6s var(--ux-spring) .18s, opacity .2s .18s; }
+      .u406-ck circle { fill: var(--ux-mint); }
+      .u406-ck path { fill: none; stroke: #FFFFFF; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 32; stroke-dashoffset: 32; transition: stroke-dashoffset .45s var(--ux-ease) .45s; }
+      .u406-row.is-merge + .u406-ck { opacity: 1; transform: none; }
+      .u406-row.is-merge + .u406-ck path { stroke-dashoffset: 0; }
+
+      /* Lucian UX/UI Prompt #408 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#408
+         Port: menu tài khoản ở góc phải trên — nút là avatar thật của thành
+         viên trên bảng, menu giữ nguyên chuyển động spring bung từ avatar
+         và các mục hiện lần lượt; nội dung đổi thành tên thành viên,
+         "Điền lịch của tôi", "Đổi tài khoản", "Đăng xuất". */
+      .gate-acct { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px; z-index: 94; }
+      .u408 { position: relative; width: 46px; height: 46px; }
+      .u408-w { position: relative; width: 46px; height: 46px; }
+      .u408-av { position: absolute; right: 0; top: 0; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--ux-accent); overflow: hidden; box-shadow: 0 0 0 0 transparent; transition: box-shadow .3s, transform .45s var(--ux-spring); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 20px; color: #fff; cursor: pointer; }
+      .u408-av:hover { transform: scale(1.05); }
+      .u408-av:active { transform: scale(.94); transition-duration: .3s, .1s; }
+      .u408-av[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--ux-surface), 0 0 0 5px var(--ux-accent); }
+      .u408 .u408-av:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 3px; }
+      .u408-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .u408-dot { position: absolute; right: 0; top: 33px; width: 12px; height: 12px; border-radius: 50%; background: var(--ux-mint); box-shadow: 0 0 0 2.5px var(--ux-surface); pointer-events: none; }
+      .u408-m { position: absolute; right: 0; top: 58px; width: 232px; padding: 6px; border-radius: 16px; background: var(--ux-surface); box-shadow: inset 0 0 0 1px var(--ux-line), 0 22px 44px -18px var(--ux-shadow-strong), 0 4px 12px -6px var(--ux-shadow); transform-origin: calc(100% - 23px) -35px; transform: scale(.16); opacity: 0; visibility: hidden; transition: transform .28s var(--ux-ease), opacity .2s, visibility 0s .28s; }
+      .u408-m::before { content: ""; position: absolute; right: 18px; top: -5px; width: 10px; height: 10px; border-radius: 2px; background: var(--ux-surface); box-shadow: -1px -1px 0 0 var(--ux-line); transform: rotate(45deg); }
+      .u408.is-open .u408-m { transform: none; opacity: 1; visibility: visible; transition: transform .55s var(--ux-spring), opacity .15s, visibility 0s; }
+      .u408-m > * { position: relative; opacity: 0; transform: translateY(-6px); transition: opacity .15s, transform .35s var(--ux-spring); }
+      .u408.is-open .u408-m > * { opacity: 1; transform: none; transition-delay: calc(70ms + var(--i) * 35ms); }
+      .u408-hd { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
+      .u408-hd b { font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: var(--ux-ink); }
+      .u408-hd span { font-size: 12px; color: var(--ux-ink-3); }
+      .u408-it { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; font-size: 13.5px; font-weight: 500; color: var(--ux-ink); text-align: left; cursor: pointer; }
+      .u408-it:hover, .u408-it:focus-visible { background: var(--ux-surface-2); outline: none; }
+      .u408-it svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--ux-ink-2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+      .u408-it.is-out { color: var(--ux-danger); }
+      .u408-it.is-out svg { stroke: var(--ux-danger); }
+      .u408-it.is-out:hover, .u408-it.is-out:focus-visible { background: color-mix(in srgb, var(--ux-danger) 10%, transparent); }
+      .u408-hr { height: 1px; margin: 5px 4px; background: var(--ux-line); }
+      /* Hàng của chính mình trên bảng */
+      .gate-me-badge { display: inline-block; margin-left: 0.45rem; padding: 0.08rem 0.5rem; border-radius: 999px; background: var(--accent); color: #fff; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; vertical-align: 0.14em; }
+      tr.gate-me-row td { background: rgba(108, 76, 241, 0.055); }
+      tr.gate-me-row td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+      .person-block.gate-me-row { box-shadow: 0 0 0 1.5px var(--accent), 0 10px 26px rgba(108, 76, 241, 0.14); }
+      .gate-me-pulse { animation: gate-me-pulse 1.6s var(--ux-ease); }
+      @keyframes gate-me-pulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(108, 76, 241, 0); }
+        25% { box-shadow: 0 0 0 5px rgba(108, 76, 241, 0.35); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .gate-me-pulse { animation: none; }
+      }
+    </style>
   </head>
   <body class="bg-loading">
+    <!-- Cổng vào bằng ngày sinh: hiện khi bấm "Vào trang chính" ở màn chào.
+         Script ngay dưới nó quyết định chế độ (đã mở khoá / bản giả / đang
+         khoá) và chặn sẵn đường lấy dữ liệu thật khi chưa mở khoá, trước
+         khi script chính chạy. -->
+    <div class="gate" id="gate" role="dialog" aria-modal="true" aria-label="Cổng vào Lịch rảnh">
+      <div class="gate-card">
+        <div class="gate-shine" aria-hidden="true"></div>
+        <span class="gate-badge"><span class="gate-dot"></span>Lịch rảnh · Khu vực của nhóm</span>
+        <h1 class="gate-title">Xin chào!</h1>
+        <p class="gate-sub">Nhập ngày tháng năm sinh của bạn để vào xem lịch của nhóm nhé.</p>
+        <!-- Lucian UX/UI Prompt #406 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#406 -->
+        <div class="ux u406">
+          <div class="u406-wrap">
+            <div class="u406-row" role="group" aria-label="Ngày tháng năm sinh"></div>
+            <svg class="u406-ck" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="30"/><path d="M18 30.5l8 8L42.5 22"/></svg>
+          </div>
+        </div>
+        <p class="gate-dob-cap" aria-hidden="true">Ngày · Tháng · Năm</p>
+        <p class="gate-hint" id="gate-hint" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+    <script>
+      /* Cổng ngày sinh — khoá nhẹ cho nhóm (không phải bảo mật tuyệt đối:
+         web tĩnh thì ai rành kỹ thuật vẫn soi được; mục đích là ngăn người
+         ngoài tò mò xem lịch và ảnh của nhóm).
+         - Ngày sinh đúng (có trong GATE_DOBS): ghi nhớ trên máy này
+           (localStorage "lr-gate-dob") rồi tải lại trang để vào bản thật.
+         - Ngày sinh lạ: vào "bản giả" — vẫn là giao diện Lịch rảnh nhưng dữ
+           liệu được thay bằng state trống ngay từ đường mạng (chặn fetch tới
+           Worker đồng bộ + cầu nối Drive), ẩn luôn lối vào Ảnh nhóm. Có nút
+           "Nhập lại ngày sinh" ở góc để thành viên gõ nhầm quay lại cổng.
+         Ô nhập số là bản port của Lucian UX/UI Prompt #406 (6 ô mã -> 8 ô
+         ngày sinh): số nảy lên khi gõ, đủ 8 số thì các ô lượn sóng kiểm
+         tra; đúng thì 8 ô nhập lại thành dấu tích xanh, sai thì rung đỏ. */
+      (function () {
+        var GATE_DOBS = {
+          "18042007": "sheep",
+          "01102007": "princess",
+          "23052007": "MinThành",
+          "25102007": "The_vInH",
+          "25012007": "Sonn"
+        };
+        var gateEl = document.getElementById("gate");
+        var unlocked = false, savedKey = null;
+        try {
+          savedKey = window.localStorage.getItem("lr-gate-dob");
+          if (savedKey && GATE_DOBS[savedKey]) unlocked = true;
+        } catch (e) {}
+        var decoy = false;
+        try { decoy = !unlocked && window.sessionStorage.getItem("lr-gate-decoy") === "1"; } catch (e) {}
+
+        function jsonResp(data) {
+          try {
+            return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+          } catch (e) {
+            return { ok: true, status: 200, json: function () { return Promise.resolve(data); }, text: function () { return Promise.resolve(JSON.stringify(data)); } };
+          }
+        }
+        function decoyState() {
+          var months = [], now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1;
+          for (var i = 0; i < 6; i++) {
+            months.push(y + "-" + String(m).padStart(2, "0"));
+            m++; if (m > 12) { m = 1; y++; }
+          }
+          return { people: [], months: months, activeMonth: months[0], monthsCollapsed: false, cells: {}, budgets: {}, events: [], background: { mode: "default", value: null } };
+        }
+
+        if (!unlocked) {
+          /* Chưa mở khoá: thay toàn bộ dữ liệu đồng bộ bằng state trống và
+             vô hiệu cầu nối Drive, để trang chạy sau đó không chạm được vào
+             dữ liệu thật dù cổng đang hiện hay đang ở bản giả. */
+          var fakeState = decoyState();
+          var realFetch = window.fetch;
+          window.fetch = function (input, init) {
+            var url = typeof input === "string" ? input : (input && input.url) || "";
+            if (url.indexOf("/api/state") !== -1) {
+              var method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+              if (method === "PUT") return Promise.resolve(jsonResp({ updatedAt: Date.now() }));
+              return Promise.resolve(jsonResp({ state: fakeState, updatedAt: 0 }));
+            }
+            if (url.indexOf("script.google.com") !== -1) {
+              return Promise.resolve(jsonResp({ ok: true, files: [] }));
+            }
+            return realFetch ? realFetch.apply(this, arguments) : Promise.reject(new Error("offline"));
+          };
+          if (window.location.hash === "#anh-nhom") {
+            try { window.history.replaceState(null, "", "#lich-ranh"); } catch (e) { window.location.hash = "#lich-ranh"; }
+          }
+        }
+
+        function enterDecoy() {
+          document.body.classList.add("gate-decoy");
+          window.addEventListener("hashchange", function () {
+            if (window.location.hash === "#anh-nhom") {
+              try { window.history.replaceState(null, "", "#lich-ranh"); } catch (e) {}
+              window.dispatchEvent(new Event("hashchange"));
+            }
+          });
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "gate-reenter";
+          btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Nhập lại ngày sinh';
+          btn.addEventListener("click", function () {
+            try {
+              window.sessionStorage.removeItem("lr-gate-decoy");
+              window.sessionStorage.removeItem("splash-seen");
+            } catch (e) {}
+            window.location.reload();
+          });
+          document.body.appendChild(btn);
+        }
+
+        /* Tài khoản cá nhân (port Lucian #408): đã mở khoá thì gắn menu
+           tài khoản ở góc phải trên — avatar + tên của đúng thành viên đã
+           nhập ngày sinh, kèm "Điền lịch của tôi" (nhảy tới hàng của mình
+           trên bảng), "Đổi tài khoản" và "Đăng xuất". Nhận diện hàng của
+           mình bằng cách khớp tên đã chuẩn hoá với tên trên bảng, rồi ghi
+           nhớ id để các lần render sau gắn thẻ "Bạn" theo id. */
+        function installAccount(gateName) {
+          function norm(s) { return String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); }
+          var myKey = norm(gateName), myId = null, built = false;
+          function myRow() {
+            var btn = null;
+            if (myId != null) btn = document.querySelector('.avatar-btn[data-id="' + myId + '"]');
+            if (!btn) {
+              var names = document.querySelectorAll(".person-name");
+              for (var i = 0; i < names.length; i++) {
+                if (norm(names[i].textContent) === myKey) {
+                  var rowEl = names[i].closest(".person-row");
+                  btn = rowEl ? rowEl.querySelector(".avatar-btn") : null;
+                  if (btn) myId = btn.getAttribute("data-id");
+                  break;
+                }
+              }
+            }
+            return btn ? btn.closest(".person-row") : null;
+          }
+          function tagBoard() {
+            if (myId == null && !myRow()) return;
+            /* Gắn cho MỌI bản của hàng mình: bảng có cả bản desktop (bảng
+               ngang) lẫn bản mobile (khối dọc) cùng trong DOM. */
+            var btns = document.querySelectorAll('.avatar-btn[data-id="' + myId + '"]');
+            btns.forEach(function (btn) {
+              var r = btn.closest(".person-row");
+              if (!r) return;
+              var nameEl = r.querySelector(".person-name");
+              if (nameEl && !nameEl.querySelector(".gate-me-badge")) {
+                var bd = document.createElement("span");
+                bd.className = "gate-me-badge";
+                bd.textContent = "Bạn";
+                nameEl.appendChild(bd);
+              }
+              var tr = r.closest("tr"); if (tr) tr.classList.add("gate-me-row");
+              var pb = r.closest(".person-block"); if (pb) pb.classList.add("gate-me-row");
+            });
+          }
+          function build() {
+            if (built) return;
+            var r = myRow();
+            if (!r && !document.querySelector(".person-name")) return;
+            built = true;
+            var personName = gateName, avImg = null, avInit = null;
+            if (r) {
+              var nm = r.querySelector(".person-name");
+              if (nm) personName = nm.textContent.trim();
+              var av = r.querySelector(".avatar-btn .avatar");
+              if (av) {
+                if (av.tagName === "IMG") avImg = av.getAttribute("src");
+                else avInit = { text: av.textContent, bg: av.style.backgroundColor || "" };
+              }
+            }
+            var host = document.createElement("div");
+            host.className = "gate-acct";
+            host.innerHTML =
+              '<div class="ux u408"><div class="u408-w">' +
+              '<button type="button" class="u408-av" aria-label="Menu tài khoản" aria-haspopup="menu" aria-expanded="false"></button>' +
+              '<span class="u408-dot" aria-hidden="true"></span>' +
+              '<div class="u408-m" role="menu" aria-label="Menu tài khoản">' +
+              '<div class="u408-hd" style="--i:0"><b></b><span>Tài khoản của bạn</span></div>' +
+              '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:1" data-act="mine"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="4" width="13" height="12" rx="2"/><path d="M2.5 8h13M6 2.5v3M12 2.5v3"/></svg><span>Điền lịch của tôi</span></button>' +
+              '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:2" data-act="switch"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="7" cy="6" r="2.6"/><path d="M2.5 15.5c.5-2.8 2.2-4.2 4.5-4.2 1 0 1.9.3 2.6.8M12.6 4.6a2.6 2.6 0 1 1 0 5.2M13.9 11.7c1 .5 1.6 1.6 1.9 3.8"/></svg><span>Đổi tài khoản</span></button>' +
+              '<div class="u408-hr" role="separator" style="--i:3"></div>' +
+              '<button type="button" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:4" data-act="logout"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7"/><path d="M11.5 12.5 15 9l-3.5-3.5M15 9H7.5"/></svg><span>Đăng xuất</span></button>' +
+              "</div></div></div>";
+            host.querySelector(".u408-hd b").textContent = personName;
+            var avBtn = host.querySelector(".u408-av");
+            if (avImg) {
+              var im = document.createElement("img");
+              im.src = avImg; im.alt = "";
+              avBtn.appendChild(im);
+            } else if (avInit) {
+              var sp = document.createElement("span");
+              sp.textContent = avInit.text;
+              if (avInit.bg) { sp.style.background = avInit.bg; sp.style.display = "grid"; sp.style.placeItems = "center"; sp.style.width = "100%"; sp.style.height = "100%"; }
+              avBtn.appendChild(sp);
+            } else {
+              avBtn.textContent = personName.charAt(0).toUpperCase() || "?";
+            }
+            document.body.appendChild(host);
+            /* Hành vi menu: port nguyên từ Lucian #408 */
+            var root = host.querySelector(".u408");
+            var av = root.querySelector(".u408-av"), m = root.querySelector(".u408-m"), w = root.querySelector(".u408-w");
+            var its = [].slice.call(root.querySelectorAll(".u408-it"));
+            var uid = "u408" + Math.random().toString(36).slice(2, 7);
+            m.id = uid; av.setAttribute("aria-controls", uid);
+            function isOpen() { return root.classList.contains("is-open"); }
+            function open(focusAt) {
+              root.classList.add("is-open"); av.setAttribute("aria-expanded", "true");
+              if (focusAt != null) its[(focusAt + its.length) % its.length].focus({ preventScroll: true });
+            }
+            function close(back) {
+              if (!isOpen()) return;
+              root.classList.remove("is-open"); av.setAttribute("aria-expanded", "false");
+              if (back) av.focus({ preventScroll: true });
+            }
+            av.addEventListener("click", function () { if (isOpen()) close(); else open(); });
+            av.addEventListener("keydown", function (e) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(e.key === "ArrowDown" ? 0 : -1); }
+              else if (e.key === "Escape" && isOpen()) { e.stopPropagation(); close(); }
+            });
+            m.addEventListener("keydown", function (e) {
+              var i = its.indexOf(document.activeElement);
+              if (e.key === "ArrowDown") { e.preventDefault(); its[(i + 1) % its.length].focus(); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
+              else if (e.key === "Home") { e.preventDefault(); its[0].focus(); }
+              else if (e.key === "End") { e.preventDefault(); its[its.length - 1].focus(); }
+              else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+              else if (e.key === "Tab") close();
+            });
+            its.forEach(function (it) { it.addEventListener("click", function () { close(true); }); });
+            function outside(e) {
+              if (!root.isConnected) { document.removeEventListener("pointerdown", outside, true); return; }
+              if (isOpen() && !w.contains(e.target)) close();
+            }
+            document.addEventListener("pointerdown", outside, true);
+            /* Việc riêng của web này cho từng mục */
+            its.forEach(function (it) {
+              it.addEventListener("click", function () {
+                var act = it.getAttribute("data-act");
+                if (act === "mine") {
+                  setTimeout(function () {
+                    var rr = myRow();
+                    if (!rr) return;
+                    var cands = [rr.closest(".person-block"), rr.closest("tr"), rr];
+                    var target = null;
+                    for (var i = 0; i < cands.length; i++) {
+                      if (cands[i] && cands[i].getClientRects().length) { target = cands[i]; break; }
+                    }
+                    target = target || rr;
+                    try { target.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                    rr.classList.remove("gate-me-pulse"); void rr.offsetWidth; rr.classList.add("gate-me-pulse");
+                  }, 60);
+                } else if (act === "switch") {
+                  try { window.localStorage.removeItem("lr-gate-dob"); } catch (e) {}
+                  window.location.reload();
+                } else if (act === "logout") {
+                  try {
+                    window.localStorage.removeItem("lr-gate-dob");
+                    window.sessionStorage.removeItem("splash-seen");
+                  } catch (e) {}
+                  window.location.reload();
+                }
+              });
+            });
+            function syncView() { host.style.display = window.location.hash === "#anh-nhom" ? "none" : ""; }
+            window.addEventListener("hashchange", syncView);
+            syncView();
+            tagBoard();
+            var app = document.getElementById("app");
+            if (app && window.MutationObserver) {
+              var pending = false;
+              new MutationObserver(function () {
+                if (pending) return;
+                pending = true;
+                setTimeout(function () { pending = false; tagBoard(); }, 120);
+              }).observe(app, { childList: true, subtree: true });
+            }
+          }
+          var tries = 0;
+          var timer = setInterval(function () {
+            tries++;
+            build();
+            if (built || tries > 40) clearInterval(timer);
+          }, 400);
+          if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { build(); });
+          else build();
+        }
+
+        if (unlocked) {
+          if (gateEl && gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+          installAccount(GATE_DOBS[savedKey]);
+          return;
+        }
+        if (decoy) {
+          if (gateEl && gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+          enterDecoy();
+          return;
+        }
+
+        /* Đang khoá: cổng chưa hiện ngay — chờ người dùng bấm "Vào trang
+           chính" ở màn chào thì mới trượt lên xin ngày sinh. Chặn cú bấm đó
+           ở pha capture trên document để handler vào trang của màn chào
+           không chạy trước khi biết ngày sinh đúng hay lạ. */
+        var gateBypass = false;
+        var root = gateEl.querySelector(".u406");
+        var row = gateEl.querySelector(".u406-row");
+        var hint = document.getElementById("gate-hint");
+        function showGate() {
+          if (gateEl.classList.contains("is-shown")) return;
+          gateEl.classList.add("is-shown");
+          document.body.classList.add("gate-locked");
+          measureMerge();
+          setTimeout(function () { cur(0); }, 380);
+        }
+        /* Nút "Vào trang chính" nằm ở màn chào — xuất hiện SAU script này
+           trong HTML — nên cứ đăng ký chặn bấm vô điều kiện; nếu trang
+           thật sự không còn nút đó (màn chào đã bị gỡ) thì hiện cổng ngay
+           khi DOM sẵn sàng. */
+        document.addEventListener("click", function (e) {
+          if (gateBypass) return;
+          var t = e.target;
+          if (t && t.closest && t.closest("#enter-main-btn")) {
+            e.preventDefault();
+            e.stopPropagation();
+            showGate();
+          }
+        }, true);
+        document.addEventListener("DOMContentLoaded", function () {
+          if (!document.getElementById("enter-main-btn")) showGate();
+        });
+
+        /* --- Phần port từ Lucian #406: 8 ô số ngày sinh --- */
+        var N = 8;
+        var rm = false;
+        try { rm = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+        var vals = ["", "", "", "", "", "", "", ""], busy = false, gen = 0;
+        var bs = [], ins = [], gs = [];
+        for (var k = 0; k < N; k++) {
+          var b = document.createElement("div");
+          b.className = "u406-b";
+          b.style.setProperty("--i", k);
+          b.style.setProperty("--d", Math.abs(3.5 - k) * 2);
+          b.innerHTML = '<input class="u406-in" inputmode="numeric" pattern="[0-9]*" autocomplete="' + (k ? "off" : "one-time-code") + '"><span class="u406-g" aria-hidden="true"></span>';
+          b.querySelector("input").setAttribute("aria-label", "Ô số " + (k + 1) + " của ngày sinh");
+          row.appendChild(b);
+          bs.push(b); ins.push(b.querySelector("input")); gs.push(b.querySelector(".u406-g"));
+        }
+        /* --mx: quãng mỗi ô phải trượt để nhập cả hàng vào tâm khi merge.
+           Đo thật từ layout (ô đổi cỡ theo bề ngang màn hình) thay vì số cứng. */
+        function measureMerge() {
+          try {
+            var rr = row.getBoundingClientRect();
+            if (!rr.width) return;
+            var cx = rr.left + rr.width / 2;
+            bs.forEach(function (bb) {
+              var r = bb.getBoundingClientRect();
+              bb.style.setProperty("--mx", Math.round(cx - (r.left + r.width / 2)) + "px");
+            });
+          } catch (e) {}
+        }
+        function later(fn, ms) { var g = gen; setTimeout(function () { if (gateEl.isConnected && g === gen) fn(); }, ms); }
+        function render(popAt) {
+          ins.forEach(function (d, j) {
+            d.value = vals[j];
+            bs[j].classList.toggle("is-fill", !!vals[j]);
+            if (gs[j].textContent !== vals[j]) {
+              gs[j].textContent = vals[j];
+              if (vals[j] && popAt && popAt.indexOf(j) >= 0) { gs[j].classList.remove("is-pop"); void gs[j].offsetWidth; gs[j].classList.add("is-pop"); }
+            }
+          });
+        }
+        function cur(j) {
+          bs.forEach(function (bb, n) { bb.classList.toggle("is-cur", n === j); });
+          if (j >= 0 && ins[j]) { try { ins[j].focus({ preventScroll: true }); } catch (e) { ins[j].focus(); } }
+        }
+        function fill(i, text) {
+          var ds = String(text).replace(/\D/g, "").split("");
+          if (!ds.length) return;
+          if (ds.length >= N) i = 0;
+          var changed = [];
+          ds.forEach(function (c, j) { if (i + j < N) { vals[i + j] = c; changed.push(i + j); } });
+          row.classList.remove("is-err");
+          hint.textContent = "";
+          hint.classList.remove("is-ok");
+          render(changed);
+          var next = vals.indexOf("");
+          if (next < 0) { cur(-1); ins[N - 1].blur(); check(); }
+          else cur(Math.max(next, Math.min(N - 1, i + ds.length)));
+        }
+        function shakeErr() {
+          row.classList.add("is-err");
+          row.classList.remove("is-shake"); void row.offsetWidth; row.classList.add("is-shake");
+        }
+        /* Vào bản thật NGAY tại chỗ, không tải lại trang: gỡ lớp chặn
+           fetch, nạp lại dữ liệu thật rồi cho màn chào mở vào trang chính.
+           Cách này chạy được cả ở bản xem trước file trong app (nơi việc
+           tải lại trang làm trắng màn hình). Chỉ khi trang không để lộ
+           hàm nạp dữ liệu ra ngoài thì mới đành tải lại như cũ. */
+        function enterReal(name) {
+          var booted = false;
+          try {
+            if (typeof realFetch === "function") window.fetch = realFetch;
+            if (typeof window.loadFromServer === "function" && typeof window.renderAll === "function") {
+              booted = true;
+              window.loadFromServer().then(function () {
+                try { window.renderAll(); } catch (e) {}
+                finishEnter(name);
+              }, function () { finishEnter(name); });
+            }
+          } catch (e) { booted = false; }
+          if (!booted) window.location.reload();
+        }
+        function finishEnter(name) {
+          gateEl.classList.add("is-out");
+          document.body.classList.remove("gate-locked");
+          gateBypass = true;
+          var enterBtn = document.getElementById("enter-main-btn");
+          if (enterBtn) enterBtn.click();
+          else {
+            var sp = document.getElementById("splash");
+            if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
+            document.body.classList.add("entered");
+          }
+          installAccount(name);
+          setTimeout(function () { if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl); }, 500);
+        }
+        function check() {
+          busy = true;
+          row.classList.add("is-busy");
+          later(function () {
+            row.classList.remove("is-busy");
+            var key = vals.join("");
+            var dn = parseInt(key.slice(0, 2), 10), mn = parseInt(key.slice(2, 4), 10), yn = parseInt(key.slice(4, 8), 10);
+            var probe = new Date(yn, mn - 1, dn);
+            var validDate = mn >= 1 && mn <= 12 && dn >= 1 && dn <= 31 && yn >= 1900 && probe.getFullYear() === yn && probe.getMonth() === mn - 1 && probe.getDate() === dn;
+            if (!validDate) {
+              hint.textContent = "Ngày sinh chưa hợp lệ, bạn kiểm tra lại nhé.";
+              hint.classList.remove("is-ok");
+              shakeErr();
+              later(function () {
+                vals = ["", "", "", "", "", "", "", ""];
+                render();
+                row.classList.remove("is-err");
+                busy = false;
+                cur(0);
+              }, rm ? 300 : 700);
+              return;
+            }
+            var name = GATE_DOBS[key];
+            if (name) {
+              row.classList.add("is-merge");
+              hint.textContent = "Chào " + name + "! Đang mở lịch cho bạn…";
+              hint.classList.add("is-ok");
+              try {
+                window.localStorage.setItem("lr-gate-dob", key);
+                /* Đã bấm "Vào trang chính" rồi: vào thẳng trang chính bản
+                   thật, không bắt xem lại màn chào. */
+                window.sessionStorage.setItem("splash-seen", "1");
+              } catch (e) {}
+              later(function () { enterReal(name); }, rm ? 900 : 1600);
+            } else {
+              try { window.sessionStorage.setItem("lr-gate-decoy", "1"); } catch (e) {}
+              shakeErr();
+              later(function () {
+                gateEl.classList.add("is-out");
+                document.body.classList.remove("gate-locked");
+                enterDecoy();
+                /* Cho cú bấm "Vào trang chính" chạy tiếp như bình thường để
+                   màn chào mở vào bản giả (dữ liệu đã bị thay từ đầu). */
+                gateBypass = true;
+                var enterBtn = document.getElementById("enter-main-btn");
+                if (enterBtn) enterBtn.click();
+                setTimeout(function () { if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl); }, 500);
+              }, rm ? 300 : 800);
+            }
+          }, rm ? 200 : 700);
+        }
+        ins.forEach(function (d, i) {
+          d.addEventListener("focus", function () { bs.forEach(function (bb, n) { bb.classList.toggle("is-cur", n === i); }); });
+          d.addEventListener("blur", function () { bs[i].classList.remove("is-cur"); });
+          d.addEventListener("pointerdown", function () { if (!busy) bs.forEach(function (bb, n) { bb.classList.toggle("is-cur", n === i); }); });
+          d.addEventListener("input", function () {
+            if (busy) { render(); return; }
+            var v = d.value.replace(/\D/g, ""), old = vals[i];
+            if (!v) { vals[i] = ""; render(); return; }
+            var add = v;
+            if (old && v.length > 1) add = v.indexOf(old) === 0 ? v.slice(old.length) : v.slice(0, v.length - old.length) || v;
+            fill(i, add);
+          });
+          d.addEventListener("paste", function (e) {
+            var t = e.clipboardData && e.clipboardData.getData("text");
+            if (!t) return;
+            e.preventDefault();
+            if (!busy) fill(i, t);
+          });
+          d.addEventListener("keydown", function (e) {
+            if (busy) return;
+            if (e.key === "Backspace") {
+              e.preventDefault();
+              if (vals[i]) { vals[i] = ""; render(); cur(i); }
+              else if (i > 0) { vals[i - 1] = ""; render(); cur(i - 1); }
+            } else if (e.key === "ArrowLeft" && i > 0) { e.preventDefault(); cur(i - 1); }
+            else if (e.key === "ArrowRight" && i < N - 1) { e.preventDefault(); cur(i + 1); }
+          });
+        });
+      })();
+    </script>
     <div class="splash" id="splash" role="dialog" aria-modal="true" aria-label="Giới thiệu">
       <div class="splash-bg" aria-hidden="true">
         <img id="splash-bg-img" alt="" />
