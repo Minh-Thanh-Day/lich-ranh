@@ -1811,6 +1811,86 @@
         .gate-me-pulse { animation: none; }
       }
     </style>
+    <style id="glass-theme">
+
+      /* ============================================================
+         LIQUID GLASS iOS 27 — lớp vật liệu kính phủ toàn web.
+         Công thức kính lấy từ Lucian UX/UI Prompt #001 (Liquid glass
+         button): nền gradient 3 lớp trắng trong, vệt sáng specular
+         1.5px ở cạnh trên, quầng sáng "bắt sáng bên trong" ở cạnh
+         dưới, viền rim sáng và bóng đổ nhuốm tím.
+         Cách làm: định nghĩa lại bộ token --glass-* mà web đã dùng
+         khắp nơi (mọi thành phần dùng token tự nâng cấp theo), cộng
+         một lớp phủ cho các thành phần còn tự khai báo nền riêng.
+         Muốn quay lại giao diện cũ: xoá cả khối <style id="glass-theme">.
+         ============================================================ */
+      /* Lucian UX/UI Prompt #001 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#001 */
+      :root {
+        --glass-bg: linear-gradient(150deg, rgba(255,255,255,0.50), rgba(255,255,255,0.20) 48%, rgba(255,255,255,0.34));
+        --glass-bg-soft: linear-gradient(150deg, rgba(255,255,255,0.36), rgba(255,255,255,0.14) 50%, rgba(255,255,255,0.26));
+        --glass-border: rgba(255,255,255,0.7);
+        --glass-shadow: 0 26px 48px -22px rgba(70,48,160,0.40), 0 3px 9px -4px rgba(70,48,160,0.32);
+        --glass-edge: inset 0 1.5px 0 rgba(255,255,255,0.95), inset 0 -12px 20px -14px rgba(255,255,255,0.95);
+        --glass-blur: blur(20px) saturate(185%) brightness(1.04);
+        --glass-blur-sm: blur(14px) saturate(175%) brightness(1.03);
+        --lg-drop-sm: 0 12px 24px -14px rgba(70,48,160,0.40), 0 2px 6px -3px rgba(70,48,160,0.30);
+      }
+      /* Bề mặt lớn còn tự khai báo nền riêng: đưa về cùng một vật liệu */
+      .dialog {
+        background: var(--glass-bg);
+        -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+        border-color: var(--glass-border);
+        box-shadow: var(--glass-shadow), var(--glass-edge);
+      }
+      .splash-card {
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        box-shadow: var(--glass-shadow), var(--glass-edge);
+      }
+      .u045-sheet {
+        background: var(--glass-bg);
+        -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+        border: 1px solid var(--glass-border);
+        box-shadow: var(--glass-shadow), var(--glass-edge);
+      }
+      /* Viên/chip/nút kính cỡ vừa */
+      .month-tab, .cal-day, .calpick-day, .icon-btn, .bg-btn, .quick-chip,
+      .days-pill, .place-chip, .vote-btn, .btn-cancel, .add-person-btn,
+      .add-place-btn, .cal-nav-btn, .calpick-close, .dock-tip, .field,
+      #view-photos .ghost-btn, #view-photos .back-btn, #view-photos .view-toggle,
+      #view-photos .tile, #view-photos .glass {
+        background: var(--glass-bg-soft);
+        border-color: var(--glass-border);
+        box-shadow: var(--glass-edge), var(--lg-drop-sm);
+      }
+      .cal-sel {
+        background: var(--glass-bg-soft);
+        box-shadow: var(--glass-edge), var(--lg-drop-sm);
+      }
+      /* Ô lịch đã điền + ô tiền đã điền: giữ màu riêng, phủ thêm ánh kính */
+      .day-cell:not(.empty), .budget-btn.filled, .budget-btn-row.filled {
+        background-image: linear-gradient(180deg, rgba(255,255,255,0.40), rgba(255,255,255,0.06) 55%, rgba(255,255,255,0));
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.35), 0 6px 14px -8px rgba(70,48,160,0.35);
+      }
+      /* Nút chính màu accent: giữ nền màu, thêm specular kiểu kính lỏng */
+      .cta-btn, .btn-save, .btn-accent, .btn-danger-solid, #view-photos .dl-btn {
+        box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.55), inset 0 -10px 16px -12px rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.28), 0 16px 30px -14px rgba(70,48,160,0.50);
+      }
+      /* Bảng tuần: đầu bảng và đường kẻ mềm kiểu kính */
+      .grid th { background: rgba(255,255,255,0.24); }
+      .grid th, .grid td { border-color: rgba(255,255,255,0.55); }
+      /* Menu tài khoản (Lucian #408): mặt kính đồng bộ với cả web */
+      .u408-m {
+        background: linear-gradient(150deg, rgba(255,255,255,0.74), rgba(255,255,255,0.52) 55%, rgba(255,255,255,0.64));
+        -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+        box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.95), inset 0 0 0 1px rgba(255,255,255,0.5), 0 22px 44px -18px rgba(70,48,160,0.45), 0 4px 12px -6px rgba(70,48,160,0.30);
+      }
+      .u408-m::before { background: rgba(255,255,255,0.74); }
+      /* Ô nhập ngày sinh (Lucian #406): mặt kính nhẹ */
+      .u406-b {
+        background: linear-gradient(150deg, rgba(255,255,255,0.78), rgba(255,255,255,0.48) 55%, rgba(255,255,255,0.64));
+      }
+    </style>
   </head>
   <body class="bg-loading">
     <!-- Cổng vào bằng ngày sinh: hiện khi bấm "Vào trang chính" ở màn chào.
