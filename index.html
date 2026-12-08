@@ -1662,7 +1662,8 @@
       /* --- Cổng vào bằng ngày sinh (Liquid Glass kiểu iOS) ---
          Kính mờ phủ trên nền ảnh nhóm: blur mạnh + saturate, viền sáng
          specular ở cạnh trên/trái, bóng đổ mềm. Chỉ là khoá nhẹ cho nhóm:
-         ngày sinh đúng -> vào bản thật; ngày sinh lạ -> bản giả trống.
+         ngày sinh đúng -> vào bản thật; ngày sinh sai -> báo nhập sai
+         ngay tại cổng, ở lại cổng để nhập lại (không vào trang trống).
          Phần ô nhập số được port từ Lucian UX/UI Prompt #406 (bên dưới). */
       .gate {
         position: fixed; inset: 0; z-index: 300;
@@ -1714,21 +1715,6 @@
       .gate-dob-cap { margin: 0.55rem 0 0; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
       .gate-hint { min-height: 1.35rem; margin: 0.55rem 0 0; font-size: 0.9rem; font-weight: 600; color: var(--danger-ink); }
       .gate-hint.is-ok { color: var(--green-ink); }
-      /* Bản giả (decoy): ẩn lối vào Ảnh nhóm, chừa nút nhập lại ngày sinh */
-      body.gate-decoy [data-view-link="photos"] { display: none !important; }
-      .gate-reenter {
-        position: fixed; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 85;
-        display: inline-flex; align-items: center; gap: 0.45rem;
-        padding: 0.6rem 1rem; border-radius: 999px; cursor: pointer;
-        font-family: var(--font-body); font-weight: 600; font-size: 0.85rem; color: var(--text);
-        background: linear-gradient(150deg, rgba(255,255,255,0.6), rgba(255,255,255,0.3));
-        -webkit-backdrop-filter: blur(18px) saturate(180%);
-        backdrop-filter: blur(18px) saturate(180%);
-        border: 1px solid rgba(255,255,255,0.65);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 10px 24px rgba(64, 42, 160, 0.18);
-        transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-      }
-      .gate-reenter:active { transform: scale(0.95); }
       @media (prefers-reduced-motion: reduce) {
         .gate.is-shown .gate-card { animation: none; }
         .gate { transition: none; }
@@ -1894,13 +1880,13 @@
   </head>
   <body class="bg-loading">
     <!-- Cổng vào bằng ngày sinh: hiện khi bấm "Vào trang chính" ở màn chào.
-         Script ngay dưới nó quyết định chế độ (đã mở khoá / bản giả / đang
-         khoá) và chặn sẵn đường lấy dữ liệu thật khi chưa mở khoá, trước
+         Script ngay dưới nó quyết định chế độ (đã mở khoá / đang khoá)
+         và chặn sẵn đường lấy dữ liệu thật khi chưa mở khoá, trước
          khi script chính chạy. -->
     <div class="gate" id="gate" role="dialog" aria-modal="true" aria-label="Cổng vào Lịch rảnh">
       <div class="gate-card">
         <div class="gate-shine" aria-hidden="true"></div>
-        <span class="gate-badge"><span class="gate-dot"></span>Lịch rảnh · Khu vực của nhóm</span>
+        <span class="gate-badge"><span class="gate-dot"></span>Lịch rảnh</span>
         <h1 class="gate-title">Xin chào!</h1>
         <p class="gate-sub">Nhập ngày tháng năm sinh của bạn để vào xem lịch của nhóm nhé.</p>
         <!-- Lucian UX/UI Prompt #406 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#406 -->
@@ -1920,10 +1906,12 @@
          ngoài tò mò xem lịch và ảnh của nhóm).
          - Ngày sinh đúng (có trong GATE_DOBS): ghi nhớ trên máy này
            (localStorage "lr-gate-dob") rồi tải lại trang để vào bản thật.
-         - Ngày sinh lạ: vào "bản giả" — vẫn là giao diện Lịch rảnh nhưng dữ
-           liệu được thay bằng state trống ngay từ đường mạng (chặn fetch tới
-           Worker đồng bộ + cầu nối Drive), ẩn luôn lối vào Ảnh nhóm. Có nút
-           "Nhập lại ngày sinh" ở góc để thành viên gõ nhầm quay lại cổng.
+         - Ngày sinh sai: báo "nhập sai rồi" ngay tại cổng, rung đỏ, xoá
+           8 ô và ở lại cổng để nhập lại — không mở vào trang lịch trống
+           như bản cũ nữa. Khi chưa mở khoá, dữ liệu đồng bộ vẫn bị thay
+           bằng state trống ngay từ đường mạng (chặn fetch tới Worker
+           đồng bộ + cầu nối Drive) nên trang phía sau không chạm được
+           vào dữ liệu thật.
          Ô nhập số là bản port của Lucian UX/UI Prompt #406 (6 ô mã -> 8 ô
          ngày sinh): số nảy lên khi gõ, đủ 8 số thì các ô lượn sóng kiểm
          tra; đúng thì 8 ô nhập lại thành dấu tích xanh, sai thì rung đỏ. */
@@ -1963,7 +1951,7 @@
         if (!unlocked) {
           /* Chưa mở khoá: thay toàn bộ dữ liệu đồng bộ bằng state trống và
              vô hiệu cầu nối Drive, để trang chạy sau đó không chạm được vào
-             dữ liệu thật dù cổng đang hiện hay đang ở bản giả. */
+             dữ liệu thật khi cổng đang hiện. */
           var fakeState = decoyState();
           var realFetch = window.fetch;
           window.fetch = function (input, init) {
@@ -1981,28 +1969,6 @@
           if (window.location.hash === "#anh-nhom") {
             try { window.history.replaceState(null, "", "#lich-ranh"); } catch (e) { window.location.hash = "#lich-ranh"; }
           }
-        }
-
-        function enterDecoy() {
-          document.body.classList.add("gate-decoy");
-          window.addEventListener("hashchange", function () {
-            if (window.location.hash === "#anh-nhom") {
-              try { window.history.replaceState(null, "", "#lich-ranh"); } catch (e) {}
-              window.dispatchEvent(new Event("hashchange"));
-            }
-          });
-          var btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "gate-reenter";
-          btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Nhập lại ngày sinh';
-          btn.addEventListener("click", function () {
-            try {
-              window.sessionStorage.removeItem("lr-gate-decoy");
-              window.sessionStorage.removeItem("splash-seen");
-            } catch (e) {}
-            window.location.reload();
-          });
-          document.body.appendChild(btn);
         }
 
         /* Tài khoản cá nhân (port Lucian #408): đã mở khoá thì gắn menu
@@ -2187,9 +2153,11 @@
           return;
         }
         if (decoy) {
-          if (gateEl && gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
-          enterDecoy();
-          return;
+          /* Bản cũ ghi cờ này khi nhập sai rồi mở vào trang lịch trống.
+             Nay nhập sai chỉ báo lỗi tại cổng, nên xoá cờ cũ và đi tiếp
+             xuống luồng đang khoá bình thường, để ai đang kẹt ở trang
+             trống quay lại được cổng nhập lại. */
+          try { window.sessionStorage.removeItem("lr-gate-decoy"); } catch (e) {}
         }
 
         /* Đang khoá: cổng chưa hiện ngay — chờ người dùng bấm "Vào trang
@@ -2354,19 +2322,19 @@
               } catch (e) {}
               later(function () { enterReal(name); }, rm ? 900 : 1600);
             } else {
-              try { window.sessionStorage.setItem("lr-gate-decoy", "1"); } catch (e) {}
+              /* Ngày có thật nhưng không phải ngày sinh của thành viên
+                 nào: báo nhập sai ngay tại cổng, xoá 8 ô và ở lại cổng
+                 để nhập lại — không mở vào trang lịch trống như bản cũ. */
+              hint.textContent = "Mày là ai không phải ae trong nhóm next đi";
+              hint.classList.remove("is-ok");
               shakeErr();
               later(function () {
-                gateEl.classList.add("is-out");
-                document.body.classList.remove("gate-locked");
-                enterDecoy();
-                /* Cho cú bấm "Vào trang chính" chạy tiếp như bình thường để
-                   màn chào mở vào bản giả (dữ liệu đã bị thay từ đầu). */
-                gateBypass = true;
-                var enterBtn = document.getElementById("enter-main-btn");
-                if (enterBtn) enterBtn.click();
-                setTimeout(function () { if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl); }, 500);
-              }, rm ? 300 : 800);
+                vals = ["", "", "", "", "", "", "", ""];
+                render();
+                row.classList.remove("is-err");
+                busy = false;
+                cur(0);
+              }, rm ? 300 : 700);
             }
           }, rm ? 200 : 700);
         }
@@ -2756,7 +2724,7 @@
         activeMonth: null,
         monthsCollapsed: false,
         cells: {},   /* monthKey -> { "personId:day": note } */
-        budgets: {}, /* monthKey -> { personId: amount } */
+        budgets: {}, /* weekKey (ngày thứ 2 của tuần, YYYY-MM-DD) -> { personId: amount } */
         events: [],   /* { id, title, startDate, endDate, note, places: [{id, personId, place}], votes: {personId: "go"|"no"} } */
         background: { mode: "default", value: null } /* nền chung của cả nhóm: {mode: "default"|"photo"|"color", value: null|dataURL JPEG|màu/gradient CSS} */
       };
@@ -3070,8 +3038,38 @@
           renderAll();
         });
       }
+      /* Khoá tuần của bảng đang xem: ngày thứ 2 của tuần chứa selectedDay.
+         Tiền lưu theo khoá này nên mỗi tuần có một số tiền riêng, giống
+         lịch rảnh đã lưu theo ngày thật. */
+      function activeWeekKey() {
+        if (!selectedDay) return null;
+        var d = parseDateKey(selectedDay);
+        return d ? dateKeyOf(mondayOf(d)) : null;
+      }
+      /* Dữ liệu cũ lưu tiền theo tháng ("YYYY-MM") nên mọi tuần trong
+         tháng đều hiện cùng một số tiền — đó chính là lỗi tiền bị dính
+         từ tuần này sang tuần khác. Chuyển mỗi khoản cũ vào tuần mặc
+         định của tháng đó (tuần chứa hôm nay nếu là tháng hiện tại,
+         không thì tuần chứa mùng 1), giống cách migrateCellsToDates
+         đã làm với lịch rảnh. Chỉ đổi trong bộ nhớ; lần lưu chung tiếp
+         theo của người dùng mới ghi dạng mới lên server. */
+      function migrateBudgetsToWeeks() {
+        Object.keys(state.budgets).forEach(function (mk) {
+          if (!/^\d{4}-\d{2}$/.test(mk)) return;
+          var bucket = state.budgets[mk];
+          delete state.budgets[mk];
+          var anchor = parseDateKey(defaultDayFor(mk));
+          if (!anchor || !bucket) return;
+          var wk = dateKeyOf(mondayOf(anchor));
+          if (!state.budgets[wk]) state.budgets[wk] = {};
+          Object.keys(bucket).forEach(function (pid) {
+            if (!Object.prototype.hasOwnProperty.call(state.budgets[wk], pid)) state.budgets[wk][pid] = bucket[pid];
+          });
+        });
+      }
       function budgetOf(personId) {
-        var m = state.budgets[state.activeMonth] || {};
+        var wk = activeWeekKey();
+        var m = (wk && state.budgets[wk]) || {};
         return Object.prototype.hasOwnProperty.call(m, personId) ? m[personId] : null;
       }
 
@@ -3195,7 +3193,7 @@
         }
         html += "</section>";
 
-        html += '<section class="card card-soft summary-card" aria-label="Tổng tiền"><h2>Tiền ' + monthLabel(state.activeMonth) + "</h2>";
+        html += '<section class="card card-soft summary-card" aria-label="Tổng tiền"><h2>Tiền tuần ' + weekLabel(weekMonday) + "</h2>";
         var entries = state.people.filter(function (p) { return budgetOf(p.id) != null; });
         if (entries.length === 0) {
           html += '<p class="dim-text">Chưa ai điền tiền. Bấm vào ô tiền ở hàng của mình để điền số tiền.</p>';
@@ -3370,6 +3368,7 @@
         state.cells = remote.cells || {};
         migrateCellsToDates(); /* dữ liệu cũ (theo thứ) -> theo ngày thật */
         state.budgets = remote.budgets || {};
+        migrateBudgetsToWeeks(); /* dữ liệu cũ (theo tháng) -> theo tuần */
         state.events = remote.events || [];
         state.background = validBackground(remote.background) || { mode: "default", value: null };
         /* Tránh trùng id khi thêm người/sự kiện/địa điểm mới. */
@@ -3540,7 +3539,9 @@
       function openBudgetDialog(person) {
         formError = null;
         var current = budgetOf(person.id);
-        var budgetLabel = "Số tiền cho " + monthLabel(state.activeMonth) + " (VNĐ)";
+        var weekKey = activeWeekKey();
+        var weekMonday = weekKey ? parseDateKey(weekKey) : null;
+        var budgetLabel = "Số tiền cho tuần " + (weekMonday ? weekLabel(weekMonday) : "") + " (VNĐ)";
         var budgetSpans = "";
         for (var bi = 0; bi < budgetLabel.length; bi++) {
           budgetSpans += '<span style="transition-delay:' + (bi * 30) + 'ms">' + esc(budgetLabel.charAt(bi)) + '</span>';
@@ -3564,13 +3565,14 @@
         document.getElementById("dlg-save").addEventListener("click", function () {
           var digits = input.value.replace(/[^\d]/g, "");
           if (digits === "") { setError("Bạn nhập số tiền trước khi lưu nhé."); return; }
-          if (!state.budgets[state.activeMonth]) state.budgets[state.activeMonth] = {};
-          state.budgets[state.activeMonth][person.id] = Number(digits);
+          if (!weekKey) { setError("Bạn chọn một ngày trong tuần trước khi lưu nhé."); return; }
+          if (!state.budgets[weekKey]) state.budgets[weekKey] = {};
+          state.budgets[weekKey][person.id] = Number(digits);
           closeDialog(); renderBoard();
         });
         var clearBtn = document.getElementById("dlg-clear");
         if (clearBtn) clearBtn.addEventListener("click", function () {
-          if (state.budgets[state.activeMonth]) delete state.budgets[state.activeMonth][person.id];
+          if (weekKey && state.budgets[weekKey]) delete state.budgets[weekKey][person.id];
           closeDialog(); renderBoard();
         });
       }
@@ -4337,7 +4339,12 @@
           openConfirm("Xoá " + monthLabel(key) + " cùng toàn bộ lịch rảnh và tiền của tháng này?", function () {
             state.months = state.months.filter(function (k) { return k !== key; });
             delete state.cells[key];
-            delete state.budgets[key];
+            delete state.budgets[key]; /* dạng cũ theo tháng, nếu còn sót */
+            /* Tiền nay lưu theo tuần: xoá mọi khoản của các tuần có
+               ngày nằm trong tháng vừa xoá. */
+            Object.keys(state.budgets).forEach(function (wk) {
+              if (weekDatesOf(wk).some(function (dk) { return dk.slice(0, 7) === key; })) delete state.budgets[wk];
+            });
             if (state.activeMonth === key) state.activeMonth = state.months[0] || null;
             renderBoard();
           });
