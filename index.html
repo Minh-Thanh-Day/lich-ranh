@@ -1291,6 +1291,14 @@
         width: 100%; height: 100%; object-fit: contain; display: block;
         border-radius: 14px;
       }
+#view-photos .lb-imgwrap img { position:absolute; inset:0; }
+#view-photos .lb-imgwrap img[hidden], #view-photos .lb-imgwrap video[hidden] { display:none; }
+#view-photos .lb-imgwrap[aria-busy=true]::after {
+  content:''; position:absolute; top:12%; left:calc(50% - 12px); width:22px; height:22px;
+  border-radius:50%; border:2px solid #ffffff65; border-top-color:white;
+  animation: photo-load .8s linear infinite; pointer-events:none;
+}
+@keyframes photo-load { to { transform: rotate(360deg); } }
 #view-photos .lb-imgwrap video {
         width: 100%; height: 100%; object-fit: contain; display: none;
         border-radius: 14px; background: #000;
@@ -2336,11 +2344,13 @@
                   }, 60);
                 } else if (act === "switch") {
                   try { window.localStorage.removeItem("lr-gate-dob"); } catch (e) {}
+                  try { window.sessionStorage.removeItem('lr-album-list'); } catch (e) {}
                   window.location.reload();
                 } else if (act === "logout") {
                   try {
                     window.localStorage.removeItem("lr-gate-dob");
                     window.sessionStorage.removeItem("splash-seen");
+                    window.sessionStorage.removeItem('lr-album-list');
                   } catch (e) {}
                   window.location.reload();
                 }
@@ -2924,7 +2934,7 @@
     <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Xem ảnh hoặc video">
       <div class="lb-scrim" id="lbScrim" aria-hidden="true"></div>
       <div class="lb-view" id="lbView">
-        <div class="lb-imgwrap" id="lbImgWrap"><img id="lbImg" alt="" /><video id="lbVideo" controls playsinline preload="metadata"></video></div>
+        <div class="lb-imgwrap" id="lbImgWrap"><img id="lbPreview" alt="" hidden /><img id="lbImg" alt="" /><video id="lbVideo" controls playsinline preload="metadata"></video></div>
       </div>
       <div class="lb-ui" id="lbUi">
         <span class="lb-zoom">2× zoom</span>
@@ -4826,6 +4836,11 @@
       });
 </script>
     <script>
+      /* Chỉ tải trước ảnh gần trang hiện tại khi đường truyền cho phép. */
+      function canPrefetchPhotos() {
+        const net = navigator.connection;
+        return !document.hidden && !net?.saveData && !['slow-2g','2g','3g'].includes(net?.effectiveType);
+      }
       /* Trang Ảnh nhóm (đã gộp vào web chung): bọc IIFE để biến/hàm riêng,
          không đụng script của trang Lịch rảnh. */
       (function () {
@@ -4862,6 +4877,7 @@
       var u432Live = document.getElementById("u432Live");
       var lightbox = document.getElementById("lightbox");
       var lbImg = document.getElementById("lbImg");
+      var lbPreview = document.getElementById('lbPreview');
       var lbName = document.getElementById("lbName");
       var lbSub = document.getElementById("lbSub");
       var lbDownload = document.getElementById("lbDownload");
@@ -4984,15 +5000,42 @@
       }
 
       /* ---------- Danh sách ảnh ---------- */
+      let listVersion = 0;
+      let deferredList = null;
+      function rememberList(list) {
+        try {
+          sessionStorage.setItem('lr-album-list', JSON.stringify({at:Date.now(),folder:FOLDER_URL,list}));
+        } catch (_) { /* Trình duyệt có thể giới hạn bộ nhớ cho tệp cục bộ. */ }
+      }
+      function restoreList() {
+        try {
+          const saved = JSON.parse(sessionStorage.getItem('lr-album-list'));
+          if (saved && saved.folder === FOLDER_URL && Date.now()-saved.at < 300000 && Array.isArray(saved.list) && saved.list.length) {
+            files = saved.list;
+            renderGrid();
+          }
+        } catch (_) { /* Dùng danh sách mới từ Drive. */ }
+      }
       function loadList() {
         if (!BRIDGE_URL) { showNotConnected(); return Promise.resolve(false); }
-        showSkeleton();
+        const version = ++listVersion;
+        deferredList = null;
+        if (!files.length) showSkeleton();
         return jsonp({ action: "list" }).then(function (res) {
+          if (version !== listVersion) return false;
           if (!res || !res.ok) throw new Error((res && res.error) || "bad response");
-          files = res.files || [];
-          renderGrid();
+          const updated = res.files || [];
+          rememberList(updated);
+          if (!files.length || JSON.stringify(files) !== JSON.stringify(updated)) {
+            // Giữ nguyên thứ tự đến khi đóng ảnh, kể cả khi có tệp mới trên Drive.
+            if (lbOpen) { deferredList = updated; return true; }
+            files = updated;
+            renderGrid();
+          }
           return true;
         }).catch(function () {
+          if (version !== listVersion) return false;
+          if (files.length) { toast('Chưa làm mới được album. Bạn thử lại nhé.', 'err'); return false; }
           showError("Không nối được tới kho ảnh trên Drive. Kiểm tra mạng rồi bấm Thử lại nhé.");
           return false;
         });
@@ -5012,7 +5055,18 @@
         } catch (e) { return ""; }
       }
 
+      // Lazy mặc định có thể tải trước hàng chục hàng. Chỉ nạp phần sắp cuộn tới.
+      const tileObserver = window.IntersectionObserver && new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const image = entry.target;
+          if (!entry.isIntersecting || !image.isConnected) continue;
+          tileObserver.unobserve(image);
+          image.fetchPriority = entry.boundingClientRect.top < innerHeight ? 'auto' : 'low';
+          image.src = image.dataset.src;
+        }
+      }, {rootMargin:'180px 0px'});
       function renderGrid() {
+        if (tileObserver) tileObserver.disconnect();
         showState("");
         grid.innerHTML = "";
         var ni = 0, nv = 0;
@@ -5029,9 +5083,14 @@
           btn.className = "tile" + (vid ? " is-video" : "");
           btn.setAttribute("aria-label", (vid ? "Xem video " : "Xem ảnh ") + (f.name || ""));
           var img = document.createElement("img");
-          img.loading = "lazy";
           img.decoding = 'async';
-          img.src = f.thumb;
+          if (tileObserver) {
+            img.dataset.src = f.thumb || f.view;
+            tileObserver.observe(img);
+          } else {
+            img.loading = 'lazy';
+            img.src = f.thumb || f.view;
+          }
           img.alt = f.name || (vid ? "Video nhóm" : "Ảnh nhóm");
           btn.appendChild(img);
           if (vid) {
@@ -5063,10 +5122,16 @@
       var vtGrid = document.getElementById("vtGrid");
       var sbOpenBtn = document.getElementById("sbOpen");
       var sbItems = [];
+      function bookPhotoURL(file) {
+        const url = file.view || file.thumb;
+        if (!/^https:\/\/drive\.google\.com\/thumbnail\?/.test(url)) return url;
+        const size = navigator.connection?.saveData ? 480 : window.devicePixelRatio > 1.5 ? 960 : 720;
+        return url.replace(/([?&]sz=w)1600(?=&|$)/, (_, key) => key + size);
+      }
       function buildBook() {
         var items = files.map(function (f, i) {
           var vid = (f.kind === "video" || (f.mimeType || "").indexOf("video/") === 0);
-          return { src: vid ? f.thumb : (f.view || f.thumb), thumb: f.thumb, title: f.name || "", place: f.createdTime ? fmtDate(f.createdTime).split(' · ')[0] : '', fileIndex: i, video: vid };
+          return { src: vid ? f.thumb : bookPhotoURL(f), thumb: f.thumb, title: f.name || "", place: f.createdTime ? fmtDate(f.createdTime).split(' · ')[0] : '', fileIndex: i, video: vid };
         });
         if (!items.length) {
           SAMPLE_ITEMS.forEach(function (sf) {
@@ -5159,24 +5224,93 @@
         var f = files[i];
         return !!(f && (f.kind === "video" || (f.mimeType || "").indexOf("video/") === 0));
       }
+      // Giữ tối đa ba ảnh lớn trong bộ nhớ của trình xem, gồm ảnh đang mở.
+      const nearby = new Map();
+      let warmTimer = 0;
+      function clearViewerImages(keepCurrent = false) {
+        clearTimeout(warmTimer);
+        lbImg.onload = lbImg.onerror = null;
+        if (!keepCurrent || !lbImg.naturalWidth) lbImg.removeAttribute('src');
+        lbImg.hidden = true;
+        lbPreview.removeAttribute('src');
+        lbPreview.hidden = true;
+        lbImgWrap.removeAttribute('aria-busy');
+      }
+      function viewerURLs(i) {
+        const n = files.length;
+        return new Set([i,(i+1)%n,(i+n-1)%n].filter(j => !isVideo(j))
+          .map(j => files[j].view || files[j].thumb).filter(Boolean));
+      }
+      function warmViewer(i) {
+        if (!canPrefetchPhotos() || !lbOpen || lbClosing || current !== i) return;
+        for (const url of viewerURLs(i)) {
+          if (nearby.has(url)) continue;
+          const im = new Image();
+          im.fetchPriority = 'low';
+          im.decoding = 'async';
+          im.onerror = () => { if (nearby.get(url) === im) nearby.delete(url); };
+          nearby.set(url,im);
+          im.src = url;
+        }
+      }
+      function showPhoto(i, f) {
+        const full = f.view || f.thumb;
+        const cached = nearby.get(full);
+        const image = cached || new Image();
+        image.id = 'lbImg';
+        image.alt = f.name || 'Ảnh nhóm';
+        image.decoding = 'async';
+        image.fetchPriority = 'high';
+        image.hidden = true;
+        if (image !== lbImg) lbImg.replaceWith(image);
+        lbImg = image;
+        function ready() {
+          if (lbImg !== image || current !== i) return;
+          image.onload = image.onerror = null;
+          image.hidden = false;
+          nearby.set(full,image);
+          lbPreview.hidden = true;
+          lbImgWrap.removeAttribute('aria-busy');
+          warmTimer = setTimeout(() => warmViewer(i), 180);
+        }
+        if (cached && cached.complete && cached.naturalWidth) { ready(); return; }
+        const page = phViewMode === 'book' && sbRoot.querySelector(`[data-index="${i}"] .album-main`);
+        const preview = page && page.naturalWidth ? page.src : f.thumb;
+        if (preview && preview !== full) {
+          lbPreview.src = preview;
+          lbPreview.hidden = false;
+        }
+        lbImgWrap.setAttribute('aria-busy','true');
+        image.onload = ready;
+        image.onerror = () => {
+          if (lbImg !== image || current !== i) return;
+          nearby.delete(full);
+          lbImgWrap.removeAttribute('aria-busy');
+          toast('Chưa tải được ảnh lớn. Bạn thử mở lại nhé.', 'err');
+        };
+        if (!cached) image.src = full;
+      }
       function setLbMeta(i) {
         var f = files[i];
         var vid = isVideo(i);
+        clearViewerImages(true);
+        const keep = viewerURLs(i);
+        for (const [url, image] of nearby) {
+          if (keep.has(url) && image.hasAttribute('src')) continue;
+          nearby.delete(url);
+          if (!image.complete) image.removeAttribute('src');
+        }
         /* Dung video cu truoc khi doi, tranh phat chong. */
         lbVideo.pause();
         lbVideo.removeAttribute("src");
         if (vid) {
-          lbImg.removeAttribute("src");
-          lbImg.style.display = "none";
           lbVideo.style.display = "block";
           lbVideo.poster = f.thumb;
           lbVideo.src = f.play || f.download;
           try { var pr = lbVideo.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
         } else {
           lbVideo.style.display = "none";
-          lbImg.style.display = "block";
-          lbImg.src = f.view;
-          lbImg.alt = f.name || "Ảnh nhóm";
+          showPhoto(i, f);
         }
         lightbox.classList.toggle("is-video", vid);
         lbName.textContent = f.name || "Ảnh nhóm";
@@ -5202,7 +5336,7 @@
         lbView.animate([
           { left: a.l + "px", top: a.t + "px", width: a.w + "px", height: a.h + "px", borderRadius: from ? "18px" : "0px" },
           { left: b.l + "px", top: b.t + "px", width: b.w + "px", height: b.h + "px", borderRadius: to ? "18px" : "0px" }
-        ], { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" }).onfinish = function () { done && done(); };
+        ], { duration: 290, easing: "cubic-bezier(.2,.8,.2,1)" }).onfinish = function () { done && done(); };
       }
       function openLightbox(i) {
         if (i < 0 || i >= files.length || lbOpen) return;
@@ -5235,17 +5369,23 @@
           lightbox.classList.remove("is-open");
           lbScrim.style.opacity = "";
           lightbox.hidden = true;
-          lbImg.removeAttribute("src");
+          clearViewerImages();
+          nearby.clear();
           lbVideo.pause();
           lbVideo.removeAttribute("src");
           document.body.style.overflow = "";
           current = -1;
           var tile = grid.children[i];
           if (tile) { tile.classList.remove("away"); tile.focus({ preventScroll: true }); }
+          if (deferredList) {
+            files = deferredList;
+            deferredList = null;
+            renderGrid();
+          }
         });
       }
       function go(d) {
-        if (!lbOpen || current < 0 || !files.length) return;
+        if (!lbOpen || lbClosing || current < 0 || files.length < 2) return;
         var n = (current + d + files.length) % files.length;
         var prevTile = grid.children[current];
         if (prevTile) prevTile.classList.remove("away");
@@ -5255,7 +5395,7 @@
         deleteArmed = false;
         updateDeleteBtn();
         lbSetZoom(1);
-        if (!lbRm) lbImgWrap.animate([{ transform: "translateX(" + (d * 40) + "px)", opacity: .2 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+        if (!lbRm) lbImgWrap.animate([{ transform: "translateX(" + (d * 28) + "px)", opacity: .65 }, { transform: "none", opacity: 1 }], { duration: 230, easing: "cubic-bezier(.2,.8,.2,1)" });
         setLbMeta(n);
       }
       function updateDeleteBtn() {
@@ -5350,6 +5490,7 @@
           lbDelete.disabled = false;
           if (res && res.ok) {
             toast("Đã xóa ảnh. Ảnh vẫn lấy lại được trong thùng rác Drive trong 30 ngày.", "ok");
+            rememberList(files.filter(item => item.id !== f.id));
             closeLightbox();
             loadList();
           } else {
@@ -5517,7 +5658,7 @@
           if (res && res.ok) {
             files = res.files || [];
             var found = files.some(function (f) { return f.name === name && !knownIds[f.id]; });
-            if (found) { renderGrid(); return true; }
+            if (found) { rememberList(files); renderGrid(); return true; }
           }
           if (tries > 0) {
             return new Promise(function (r) { setTimeout(r, 2500); }).then(function () {
@@ -5583,6 +5724,7 @@
       function startGallery() {
         if (galleryStarted || !document.body.classList.contains('entered') || document.getElementById('view-photos').hidden) return;
         galleryStarted = true;
+        if (BRIDGE_URL) restoreList();
         loadList();
       }
       document.addEventListener('app:viewchange', function () { updateSoundBtn(); startGallery(); });
@@ -5619,10 +5761,16 @@
     const total = Math.ceil(pages.length / count);
     return ((first / count + dir + total) % total) * count;
   }
-  function preload(i) {
-    if (cache.has(i)) return cache.get(i);
+  function preload(i, visible = false) {
+    if (cache.has(i)) {
+      const loaded = cache.get(i);
+      if (visible) loaded.fetchPriority = 'high';
+      return loaded;
+    }
     const item = pages[i];
     const image = new Image();
+    image.className = 'album-main';
+    image.fetchPriority = visible ? 'high' : 'low';
     image.decoding = 'async';
     image.draggable = false;
     image.alt = item.title;
@@ -5631,23 +5779,31 @@
       else {
         image.onerror = null;
         image.parentElement?.replaceChildren(node('span','album-unavailable','Chưa tải được ảnh'));
-        cache.delete(i);
+        if (cache.get(i) === image) cache.delete(i);
       }
     };
     image.src = item.src || item.thumb;
     cache.set(i, image);
     return image;
   }
+  let bookTimer;
   function warmNeighbors() {
+    clearTimeout(bookTimer);
     const keep = new Set();
-    const starts = navigator.connection?.saveData ? [first] : [first,neighbor(1),neighbor(-1)];
-    for (const start of starts) {
+    for (const start of [first,neighbor(1),neighbor(-1)]) {
       for (let i = start; i < start + count && i < pages.length; i++) {
         keep.add(i);
-        preload(i);
       }
     }
-    for (const index of cache.keys()) if (!keep.has(index)) cache.delete(index);
+    for (const [index,img] of cache) {
+      if (keep.has(index)) continue;
+      if (!img.complete) { img.onerror = null; img.removeAttribute('src'); }
+      cache.delete(index);
+    }
+    bookTimer = setTimeout(() => {
+      if (!canPrefetchPhotos() || !window.__sbActive || flip || !document.getElementById('lightbox').hidden) return;
+      for (const index of keep) preload(index);
+    }, 260);
   }
   function page(i, side) {
     const item = pages[i];
@@ -5661,14 +5817,23 @@
     sheet.dataset.index = i;
     sheet.setAttribute('aria-label', (item.video ? 'Phát video ' : 'Mở ảnh ') + (i + 1) + ', ' + item.title);
     const photo = node('span', 'album-photo' + (item.video ? ' album-video' : ''));
-    const image = preload(i);
+    const image = preload(i,true);
     const fill = new Image();
     fill.className = 'album-fill';
     fill.alt = '';
     fill.draggable = false;
+    fill.decoding = 'async';
     fill.src = item.thumb || item.src;
     fill.onerror = () => fill.remove();
-    photo.append(fill, image);
+    photo.append(fill);
+    if (!image.naturalWidth && item.thumb && item.thumb !== item.src) {
+      const preview = fill.cloneNode();
+      preview.className = 'album-preview';
+      preview.onerror = () => preview.remove();
+      image.addEventListener('load', () => preview.remove(), {once:true});
+      photo.append(preview);
+    }
+    photo.append(image);
     const foot = node('span','album-footer');
     foot.append(node('b','',String(i+1).padStart(2,'0')),node('span','',item.video ? 'Video' : item.place));
     sheet.append(photo,foot);
@@ -5692,6 +5857,7 @@
       btn.setAttribute('aria-current', String(i === selected));
       btn.setAttribute('aria-label','Trang ' + (i+1));
       const thumb = new Image();
+      thumb.fetchPriority = 'low';
       thumb.src = pages[i].thumb || pages[i].src;
       thumb.alt = '';
       thumb.decoding = 'async';
