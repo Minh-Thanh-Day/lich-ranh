@@ -68,6 +68,139 @@
       var lxLastMonth = null; /* tháng đã vẽ lần trước: chỉ đổi tháng mới chạy lại anim-month */
       var lxLastEventsKey = null; /* danh sách sự kiện đã vẽ: chỉ thêm/bớt sự kiện mới chạy lại anim-card */
 
+      /* ---------------- Phase 2 state ---------------- */
+      var P2_SLOTS = [
+        { key: "sang", label: "Sáng" },
+        { key: "chieu", label: "Chiều" },
+        { key: "toi", label: "Tối" }
+      ];
+      var P2_BRUSHES = ["Cả ngày", "Sáng", "Chiều", "Tối", ""];
+      var quickPaint = { on: false, brush: "Cả ngày" };
+      var memoryPhotoIndex = -1;
+      var memoryPhotoKey = null;
+      var p2ToastTimer = null;
+
+      function p2Toast(msg) {
+        var el = document.getElementById("p2-toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("is-show");
+        if (p2ToastTimer) clearTimeout(p2ToastTimer);
+        p2ToastTimer = setTimeout(function () { el.classList.remove("is-show"); }, 2600);
+      }
+
+      /* Tách ghi chú lịch rảnh cũ & mới thành tập buổi { sang, chieu, toi, flex, extra }. */
+      function parseSlots(note) {
+        var raw = String(note || "").trim();
+        var res = { sang: false, chieu: false, toi: false, flex: false, extra: "" };
+        if (!raw) return res;
+        var extraParts = [];
+        var mainText = raw;
+        if (raw.indexOf("|") !== -1) {
+          var segs = raw.split("|");
+          mainText = segs[0].trim();
+          extraParts.push(segs.slice(1).join("|").trim());
+        }
+        var lower = raw.toLowerCase();
+        if (lower.indexOf("cả ngày") !== -1 || lower.indexOf("ca ngay") !== -1 || lower.indexOf("full") !== -1) {
+          res.sang = res.chieu = res.toi = true;
+        } else {
+          if (/(^|[\s,·/|+-])(sáng|sang)(?=$|[\s,·/|+-])/i.test(lower)) res.sang = true;
+          if (/(^|[\s,·/|+-])(chiều|chieu)(?=$|[\s,·/|+-])/i.test(lower)) res.chieu = true;
+          if (/(^|[\s,·/|+-])(tối|toi|đêm|dem)(?=$|[\s,·/|+-])/i.test(lower)) res.toi = true;
+
+          /* Nhận diện khoảng giờ như 19h–22h, 8:00-11:00, sau 18h, trước 12h */
+          var rangeRe = /(\d{1,2})\s*(?:h|:|giờ)?\s*(?:\d{2})?\s*(?:[-–—~]|đến|to)\s*(\d{1,2})/gi;
+          var rm, matchedHour = false;
+          while ((rm = rangeRe.exec(lower)) !== null) {
+            var h1 = parseInt(rm[1], 10), h2 = parseInt(rm[2], 10);
+            if (h1 >= 0 && h1 <= 24 && h2 >= 0 && h2 <= 24 && h2 >= h1) {
+              matchedHour = true;
+              if (h1 < 12 && h2 > 5) res.sang = true;
+              if (h1 < 18 && h2 > 12) res.chieu = true;
+              if (h2 >= 18 || h1 >= 18) res.toi = true;
+            }
+          }
+          if (!matchedHour) {
+            var afterM = lower.match(/sau\s*(\d{1,2})\s*(?:h|:|giờ)?/i);
+            if (afterM) {
+              var ah = parseInt(afterM[1], 10);
+              if (ah < 12) { res.sang = res.chieu = res.toi = true; }
+              else if (ah < 18) { res.chieu = res.toi = true; }
+              else { res.toi = true; }
+            }
+            var beforeM = lower.match(/trước\s*(\d{1,2})\s*(?:h|:|giờ)?/i);
+            if (beforeM) {
+              var bh = parseInt(beforeM[1], 10);
+              if (bh <= 12) res.sang = true;
+              else if (bh <= 18) { res.sang = res.chieu = true; }
+              else { res.sang = res.chieu = res.toi = true; }
+            }
+          }
+        }
+        if (!res.sang && !res.chieu && !res.toi) res.flex = true;
+        /* Tìm phần chữ tự do (bỏ tên buổi nếu đã parse) để điền lại vào ô ghi chú trong popover */
+        if (extraParts.length) {
+          res.extra = extraParts.filter(Boolean).join(" ").trim();
+        } else {
+          var isOnlySlots = /^(cả ngày|ca ngay|sáng|chiều|tối|đêm|sang|chieu|toi|dem|[\s,·/|+-])+$/i.test(mainText);
+          if (!isOnlySlots) res.extra = mainText;
+        }
+        return res;
+      }
+
+      function formatSlotsNote(slots, extraText) {
+        var extra = String(extraText || "").trim();
+        var picked = [];
+        if (slots.sang) picked.push("Sáng");
+        if (slots.chieu) picked.push("Chiều");
+        if (slots.toi) picked.push("Tối");
+        if (picked.length === 3) {
+          return extra ? ("Cả ngày | " + extra) : "Cả ngày";
+        }
+        if (picked.length > 0) {
+          var label = picked.join(" · ");
+          return extra ? (label + " | " + extra) : label;
+        }
+        return extra;
+      }
+
+      function slotNamesLabel(slotArr) {
+        if (slotArr.length === 3) return "Cả ngày";
+        return slotArr.map(function (k) {
+          return k === "sang" ? "Sáng" : k === "chieu" ? "Chiều" : "Tối";
+        }).join(" · ");
+      }
+
+      function normNameKey(s) {
+        return String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      }
+      function currentUserPerson() {
+        var i;
+        if (window.calendarUserId != null) {
+          var byId = personById(Number(window.calendarUserId));
+          if (byId) return byId;
+        }
+        try {
+          var savedDob = window.localStorage.getItem("lr-gate-dob");
+          if (savedDob) {
+            var dobKey = String(savedDob).replace(/\D/g, "");
+            for (i = 0; i < state.people.length; i++) {
+              if (state.people[i].dob && String(state.people[i].dob).replace(/\D/g, "") === dobKey) {
+                return state.people[i];
+              }
+            }
+          }
+        } catch (e) {}
+        var u = window.calendarUser;
+        if (!u) return null;
+        var key = normNameKey(u);
+        for (i = 0; i < state.people.length; i++) {
+          if (normNameKey(state.people[i].name) === key) return state.people[i];
+        }
+        return null;
+      }
+
       /* Ngày lễ, Tết Việt Nam — đã kiểm chứng theo lịch nghỉ chính thức
          (Thông báo 11483/TB-BNV cho Tết 2027; lịch âm–dương các báo Tuổi Trẻ,
          thientue.vn). kind: "tet" = Tết, "holiday" = ngày nghỉ lễ,
@@ -447,8 +580,34 @@
            mỗi tuần có lịch riêng. */
         var week = weekDatesOf(selectedDay);
         var weekMonday = mondayOf(parseDateKey(selectedDay));
-        html += '<section class="card board" aria-label="Bảng lịch rảnh tuần ' + weekLabel(weekMonday) + '">';
-        html += '<h2 class="board-week-title">Tuần ' + weekLabel(weekMonday) + "</h2>";
+        html += '<section class="card board' + (quickPaint.on ? " is-painting" : "") + '" aria-label="Bảng lịch rảnh tuần ' + weekLabel(weekMonday) + '">';
+        html += '<div class="p2-week-head"><h2 class="board-week-title">Tuần ' + weekLabel(weekMonday) + '</h2>' +
+          '<div class="p2-week-controls">' +
+          '<div class="p2-quick-inline" role="toolbar" aria-label="Công cụ điền lịch nhanh">' +
+          '<button type="button" class="p2-tool-btn' + (quickPaint.on ? " is-on" : "") + '" data-action="toggle-paint" aria-pressed="' + (quickPaint.on ? "true" : "false") + '">' +
+          '<span class="p2-switch-dot" aria-hidden="true"></span>' +
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.6 3.6 5.8 5.8L8.2 21.6H2.4v-5.8L14.6 3.6Z"/><path d="M12 6.2 17.8 12"/></svg>' +
+          'Tô nhanh' + (quickPaint.on ? ": Bật" : "") + '</button>' +
+          '<button type="button" class="p2-tool-btn" data-action="copy-prev-week" title="Chép lịch rảnh tuần trước">' +
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="3"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
+          'Chép tuần trước</button>' +
+          '</div>' +
+          '<div class="p2-week-nav">' +
+          '<button type="button" class="p2-wk-btn" data-action="week-prev" aria-label="Tuần trước">‹ Tuần trước</button>' +
+          '<button type="button" class="p2-wk-btn is-today" data-action="cal-today">Hôm nay</button>' +
+          '<button type="button" class="p2-wk-btn" data-action="week-next" aria-label="Tuần sau">Tuần sau ›</button>' +
+          '</div></div></div>';
+
+        if (quickPaint.on) {
+          html += '<div class="p2-brushes" role="radiogroup" aria-label="Chọn cọ tô">' +
+            '<span class="p2-brushes-hint">Chọn cọ:</span>' +
+            P2_BRUSHES.map(function (b) {
+              var label = b || "Tẩy xoá";
+              var sel = quickPaint.brush === b;
+              return '<button type="button" class="p2-brush' + (sel ? " is-selected" : "") + '" data-action="pick-brush" data-brush="' + esc(b) + '" role="radio" aria-checked="' + (sel ? "true" : "false") + '">' + esc(label) + '</button>';
+            }).join("") +
+            '</div>';
+        }
         if (state.people.length === 0) {
           html += '<div class="empty-box" style="margin-top:0"><p class="big">Chưa có ai trong bảng</p><p>Thêm người đầu tiên để bắt đầu điền lịch.</p></div>';
         } else {
@@ -491,21 +650,53 @@
         html += '<button type="button" class="add-person-btn press" data-action="add-person">+ Thêm người</button>';
         html += "</section>";
         html += "</div>";
-        html += weekHTML();
 
         /* Summary cards */
         html += '<div class="summary-grid">';
         html += '<section class="card card-soft summary-card" aria-label="Ngày cả nhóm cùng rảnh"><h2>Ngày cả nhóm cùng rảnh</h2>';
-        var shared = sharedDays();
-        if (shared.length === 0) {
-          html += '<p class="dim-text">' + (state.people.length < 2
-            ? "Cần ít nhất 2 người trong bảng để tìm ngày rảnh chung."
-            : "Chưa có ngày nào cả nhóm cùng rảnh trong tuần này. Mọi người điền thêm giờ rảnh là thấy ngay.") + "</p>";
+        var matches = analyzeWeekMatches();
+        var totalPeople = state.people.length;
+        if (totalPeople < 2) {
+          html += '<p class="dim-text">Cần ít nhất 2 người trong bảng để tìm ngày rảnh chung.</p>';
+        } else if (!matches.full.length && !matches.mismatch.length && !matches.near.length) {
+          html += '<p class="dim-text">Chưa có ngày nào trùng buổi trong tuần này. Mọi người tô thêm giờ rảnh là thấy ngay!</p>';
         } else {
-          shared.forEach(function (item) {
-            html += '<div class="shared-day"><p class="day-name">' + esc(formatDateKey(item.dateKey)) + '</p><p class="notes">' +
-              item.notes.map(function (n) { return esc(n.person.name) + ": " + esc(n.note); }).join(" · ") + "</p></div>";
-          });
+          if (matches.full.length) {
+            html += '<p class="p2-match-group-title">Cả nhóm trùng buổi (' + totalPeople + '/' + totalPeople + ')</p>';
+            matches.full.forEach(function (item) {
+              var slotText = item.overlap.length ? slotNamesLabel(item.overlap) : "Linh hoạt";
+              html += '<div class="shared-day"><div class="p2-match-top">' +
+                '<p class="day-name">' + esc(formatDateKey(item.dateKey)) + '</p>' +
+                '<span class="p2-slot-badge">' + esc(slotText) + ' · ' + totalPeople + '/' + totalPeople + '</span></div>' +
+                '<p class="notes">' + item.notes.map(function (n) { return esc(n.person.name) + ": " + esc(n.note); }).join(" · ") + '</p>' +
+                '<button type="button" class="p2-make-event-btn" data-action="make-event" data-date="' + item.dateKey + '" data-slot="' + esc(slotText) + '">Tạo kèo ngay →</button>' +
+                '</div>';
+            });
+          }
+          if (matches.mismatch.length) {
+            html += '<p class="p2-match-group-title">Đủ người nhưng lệch buổi</p>';
+            matches.mismatch.forEach(function (item) {
+              html += '<div class="shared-day is-mismatch"><div class="p2-match-top">' +
+                '<p class="day-name">' + esc(formatDateKey(item.dateKey)) + '</p>' +
+                '<span class="p2-slot-badge">Lệch buổi · ' + totalPeople + '/' + totalPeople + '</span></div>' +
+                '<p class="notes">' + item.notes.map(function (n) { return esc(n.person.name) + ": " + esc(n.note); }).join(" · ") + '</p>' +
+                '</div>';
+            });
+          }
+          if (matches.near.length) {
+            html += '<p class="p2-match-group-title">Gần đủ nhóm (' + (totalPeople - 1) + '/' + totalPeople + ')</p>';
+            matches.near.forEach(function (item) {
+              var slotText2 = item.overlap.length ? slotNamesLabel(item.overlap) : "Linh hoạt";
+              var missNames = item.missing.map(function (p) { return esc(p.name); }).join(", ");
+              html += '<div class="shared-day is-near"><div class="p2-match-top">' +
+                '<p class="day-name">' + esc(formatDateKey(item.dateKey)) + '</p>' +
+                '<span class="p2-slot-badge">' + esc(slotText2) + ' · ' + item.notes.length + '/' + totalPeople + '</span></div>' +
+                '<p class="notes">' + item.notes.map(function (n) { return esc(n.person.name) + ": " + esc(n.note); }).join(" · ") + '</p>' +
+                '<p class="p2-missing-line">Thiếu: ' + missNames + '</p>' +
+                '<button type="button" class="p2-make-event-btn" data-action="make-event" data-date="' + item.dateKey + '" data-slot="' + esc(slotText2) + '">Tạo kèo ngay →</button>' +
+                '</div>';
+            });
+          }
         }
         html += "</section>";
 
@@ -531,17 +722,116 @@
         lxLastMonth = state.activeMonth;
       }
 
-      /* Ngày cả nhóm cùng rảnh — chỉ tính trong TUẦN đang chọn. */
-      function sharedDays() {
-        if (state.people.length < 2 || !selectedDay) return [];
-        var result = [];
-        weekDatesOf(selectedDay).forEach(function (dk) {
-          var notes = state.people.map(function (person) {
-            return { person: person, note: cellNoteOn(person.id, dk) };
-          });
-          if (notes.every(function (n) { return n.note !== ""; })) result.push({ dateKey: dk, notes: notes });
+      /* Phân tích trùng buổi thông minh trong tuần đang xem */
+      function computeSlotOverlap(parsedList) {
+        var constrained = parsedList.filter(function (p) { return !p.flex; });
+        if (constrained.length === 0) return ["sang", "chieu", "toi"]; /* ai cũng linh hoạt */
+        var overlap = [];
+        ["sang", "chieu", "toi"].forEach(function (k) {
+          if (constrained.every(function (p) { return !!p[k]; })) overlap.push(k);
         });
-        return result;
+        return overlap;
+      }
+
+      function analyzeWeekMatches() {
+        var out = { full: [], mismatch: [], near: [] };
+        var total = state.people.length;
+        if (total < 2 || !selectedDay) return out;
+        weekDatesOf(selectedDay).forEach(function (dk) {
+          var notes = [];
+          var missing = [];
+          state.people.forEach(function (person) {
+            var note = cellNoteOn(person.id, dk);
+            if (note) notes.push({ person: person, note: note, parsed: parseSlots(note) });
+            else missing.push(person);
+          });
+          if (notes.length === total) {
+            var ov = computeSlotOverlap(notes.map(function (n) { return n.parsed; }));
+            if (ov.length > 0) out.full.push({ dateKey: dk, notes: notes, overlap: ov, missing: [] });
+            else out.mismatch.push({ dateKey: dk, notes: notes, overlap: [], missing: [] });
+          } else if (total >= 3 && notes.length === total - 1) {
+            var ov2 = computeSlotOverlap(notes.map(function (n) { return n.parsed; }));
+            if (ov2.length > 0) out.near.push({ dateKey: dk, notes: notes, overlap: ov2, missing: missing });
+          }
+        });
+        return out;
+      }
+
+      /* Giữ hàm sharedDays() tương thích */
+      function sharedDays() {
+        return analyzeWeekMatches().full;
+      }
+
+      /* Widget Polaroid "Kỷ niệm ngẫu nhiên" (lấy từ Drive nhóm hoặc ảnh mẫu khi chưa nạp) */
+      function memoryPool() {
+        var real = typeof window.__getGalleryFiles === "function" ? (window.__getGalleryFiles() || []).filter(function (f) {
+          return !(f.kind === "video" || (f.mimeType || "").indexOf("video/") === 0);
+        }) : [];
+        if (real.length) return { items: real, isSample: false };
+        var samples = typeof window.__getGallerySamples === "function" ? (window.__getGallerySamples() || []) : [];
+        return { items: samples, isSample: true };
+      }
+
+      function pickMemoryPhoto(forceShuffle) {
+        var pool = memoryPool();
+        if (!pool.items.length) return null;
+        if (forceShuffle || memoryPhotoIndex < 0 || memoryPhotoIndex >= pool.items.length || (memoryPhotoKey && pool.items[memoryPhotoIndex].id !== memoryPhotoKey && !pool.isSample)) {
+          if (pool.items.length === 1) {
+            memoryPhotoIndex = 0;
+          } else {
+            var next = memoryPhotoIndex;
+            for (var t = 0; t < 6 && next === memoryPhotoIndex; t++) {
+              next = Math.floor(Math.random() * pool.items.length);
+            }
+            memoryPhotoIndex = next;
+          }
+          memoryPhotoKey = pool.items[memoryPhotoIndex].id || null;
+        }
+        return { file: pool.items[memoryPhotoIndex], isSample: pool.isSample, count: pool.items.length };
+      }
+
+      function memoryWidgetHTML() {
+        var picked = pickMemoryPhoto(false);
+        var html = '<section class="card card-soft p2-memory-card" aria-label="Kỷ niệm ngẫu nhiên">' +
+          '<div class="p2-memory-head"><h3>Kỷ niệm ngẫu nhiên</h3>' +
+          '<button type="button" class="p2-shuffle-btn" data-action="shuffle-memory" aria-label="Đổi ảnh ngẫu nhiên">↻ Đổi ảnh</button></div>';
+        if (!picked) {
+          html += '<button type="button" class="p2-polaroid" data-action="open-memory">' +
+            '<div class="p2-polaroid-frame"><div class="p2-polaroid-empty">Mở Ảnh nhóm để lưu kỷ niệm của cả hội nhé!</div></div>' +
+            '<div class="p2-polaroid-cap">Ảnh nhóm Lăng nhăng</div></button>';
+        } else {
+          var f = picked.file;
+          var src = f.thumb || f.view || "";
+          var title = f.name ? String(f.name).replace(/\.[^.]+$/, "") : "Ảnh kỷ niệm";
+          var meta = picked.isSample ? "Ảnh xem trước · Bấm mở Ảnh nhóm" : (f.createdTime ? new Date(f.createdTime).toLocaleDateString("vi-VN") : "Ảnh trên Drive nhóm");
+          html += '<button type="button" class="p2-polaroid" data-action="open-memory" data-photo-id="' + esc(f.id || "") + '" data-sample="' + (picked.isSample ? "1" : "0") + '">' +
+            '<div class="p2-polaroid-frame"><img src="' + esc(src) + '" alt="' + esc(title) + '" loading="lazy" /></div>' +
+            '<div class="p2-polaroid-cap">' + esc(title) + '</div>' +
+            '<div class="p2-polaroid-meta">' + esc(meta) + '</div>' +
+            '</button>';
+        }
+        html += '</section>';
+        return html;
+      }
+
+      /* ---------------- Phase 3: Countdown + Crown/Check SVGs ---------------- */
+      var ICON_CLOCK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+      var ICON_CROWN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7l4.5 4L12 5l4.5 6L21 7l-2 11H5L3 7z"/></svg>';
+      var ICON_THUMB = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>';
+      var ICON_CHECK_SM = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+
+      function countdownInfo(startDate, endDate) {
+        var now = new Date();
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var s = parseDateKey(startDate);
+        var e = parseDateKey(endDate || startDate);
+        if (!s || !e) return null;
+        var diffStart = Math.round((s.getTime() - today.getTime()) / 86400000);
+        var diffEnd = Math.round((e.getTime() - today.getTime()) / 86400000);
+        if (diffEnd < 0) return { label: "Đã hoàn thành", cls: "is-done" };
+        if (diffStart <= 0 && diffEnd >= 0) return { label: diffStart === 0 ? "Hôm nay đi!" : "Đang đi chơi!", cls: "is-live" };
+        if (diffStart <= 3) return { label: "Còn " + diffStart + " ngày nữa!", cls: "is-soon" };
+        return { label: "Còn " + diffStart + " ngày nữa", cls: "is-upcoming" };
       }
 
       /* ---------------- Events rendering ---------------- */
@@ -554,9 +844,12 @@
           lxLastEventsKey = "";
           return;
         }
+        var me = currentUserPerson();
+        var myVoteId = me ? me.id : (state.people.length ? state.people[0].id : 0);
         var html = '<div class="events-grid">';
         state.events.forEach(function (event, i) {
           var days = tripDays(event.startDate, event.endDate);
+          var cd = countdownInfo(event.startDate, event.endDate);
           var goCount = 0, noCount = 0;
           Object.keys(event.votes).forEach(function (pid) {
             if (event.votes[pid] === "go") goCount++;
@@ -564,6 +857,7 @@
           });
           html += '<article class="card card-soft event-card' + (eventsChanged ? " anim-card" : "") + '" style="--i:' + i + '">';
           html += '<div class="event-top"><div class="grow">';
+          if (cd) html += '<span class="p3-countdown ' + cd.cls + '">' + ICON_CLOCK + esc(cd.label) + '</span>';
           html += "<h3>" + esc(event.title) + "</h3>";
           html += '<p class="event-dates"><span>' + esc(formatDateKey(event.startDate)) + " → " + esc(formatDateKey(event.endDate)) + "</span>";
           if (days != null) html += '<span class="days-pill' + (eventsChanged ? " anim-iconpop" : "") + '">' + days + " ngày</span>";
@@ -573,22 +867,32 @@
           html += '<button type="button" class="icon-btn press" data-action="remove-event" data-id="' + event.id + '" aria-label="Xoá sự kiện ' + esc(event.title) + '">' + ICON_TRASH + "</button>";
           html += "</div>";
 
-          /* Places */
+          /* Places + Vote địa điểm (đã bỏ dòng chữ trống theo yêu cầu) */
+          var places = Array.isArray(event.places) ? event.places : [];
+          var maxVotes = 0;
+          places.forEach(function (p) {
+            var vLen = Array.isArray(p.votes) ? p.votes.length : 0;
+            if (vLen > maxVotes) maxVotes = vLen;
+          });
           html += '<div class="places-wrap"><p class="event-block-title">Mọi người muốn đi đâu</p>';
-          if (event.places.length === 0) {
-            html += '<p class="places-empty">Chưa ai gợi ý địa điểm. Mỗi người thêm nơi mình muốn đến nhé.</p>';
-          } else {
+          if (places.length > 0) {
             html += '<ul class="places-list">';
-            event.places.forEach(function (p) {
+            places.forEach(function (p) {
               var suggester = personById(p.personId);
-              html += '<li class="place-chip"><span>' + esc(p.place) + '<span class="by">· ' + esc(suggester ? suggester.name : "Người đã xoá") + "</span></span>" +
+              var pVotes = Array.isArray(p.votes) ? p.votes : [];
+              var isTop = maxVotes > 0 && pVotes.length === maxVotes;
+              var iVoted = myVoteId && pVotes.indexOf(myVoteId) !== -1;
+              html += '<li class="place-chip' + (isTop ? " is-top" : "") + '">' +
+                (isTop ? '<span class="p3-crown" title="Nhiều phiếu nhất">' + ICON_CROWN + '</span>' : '') +
+                '<span>' + esc(p.place) + '<span class="by">· ' + esc(suggester ? suggester.name : "Người đã xoá") + "</span></span>" +
+                '<button type="button" class="p3-place-vote' + (iVoted ? " is-voted" : "") + '" data-action="vote-place" data-event="' + event.id + '" data-id="' + p.id + '" aria-pressed="' + iVoted + '" aria-label="Vote cho ' + esc(p.place) + '">' + ICON_THUMB + '<span>' + pVotes.length + '</span></button>' +
                 '<button type="button" data-action="remove-place" data-event="' + event.id + '" data-id="' + p.id + '" aria-label="Xoá gợi ý ' + esc(p.place) + '">' + ICON_X + "</button></li>";
             });
             html += "</ul>";
           }
           html += '<button type="button" class="add-place-btn press" data-action="add-place" data-id="' + event.id + '">+ Gợi ý địa điểm</button></div>';
 
-          /* Votes */
+          /* Votes (Đi / Không đi) */
           html += '<div class="votes-wrap"><div class="votes-head"><p class="event-block-title">Ai đi chuyến này?</p><span class="spacer"></span>' +
             '<span class="count-pill count-go">Đi: ' + goCount + '</span><span class="count-pill count-no">Không đi: ' + noCount + "</span></div>";
           if (state.people.length === 0) {
@@ -604,7 +908,38 @@
             });
             html += "</ul>";
           }
-          html += "</div></article>";
+          html += "</div>";
+
+          /* Checklist đồ cần mang */
+          var checklist = Array.isArray(event.checklist) ? event.checklist : [];
+          var doneCount = checklist.filter(function (c) { return !!c.done; }).length;
+          var pct = checklist.length ? (doneCount / checklist.length) : 0;
+          html += '<div class="p3-checklist-wrap"><div class="p3-cl-head"><p class="event-block-title">Checklist đồ cần mang</p>' +
+            (checklist.length ? '<span class="p3-cl-progress-label">' + doneCount + '/' + checklist.length + ' món đã xong</span>' : '') + '</div>';
+          if (checklist.length) {
+            html += '<div class="p3-cl-bar" aria-hidden="true"><span style="transform:scaleX(' + pct.toFixed(3) + ')"></span></div>';
+            html += '<ul class="p3-cl-list">';
+            checklist.forEach(function (item) {
+              var assignee = item.assigneeId ? personById(item.assigneeId) : null;
+              html += '<li class="p3-cl-item' + (item.done ? " is-done" : "") + '">' +
+                '<button type="button" class="p3-cl-check" data-action="toggle-cl" data-event="' + event.id + '" data-id="' + item.id + '" aria-pressed="' + (!!item.done) + '" aria-label="Đánh dấu ' + esc(item.text) + '">' + (item.done ? ICON_CHECK_SM : '') + '</button>' +
+                '<span class="p3-cl-text">' + esc(item.text) + '</span>' +
+                (assignee ? '<span class="p3-cl-assignee">' + esc(assignee.name) + '</span>' : '') +
+                '<button type="button" class="p3-cl-del" data-action="del-cl" data-event="' + event.id + '" data-id="' + item.id + '" aria-label="Xoá ' + esc(item.text) + '">' + ICON_X + '</button>' +
+                '</li>';
+            });
+            html += '</ul>';
+          }
+          var assigneeOpts = '<option value="">Ai mang?</option>' + state.people.map(function (p) {
+            return '<option value="' + p.id + '">' + esc(p.name) + '</option>';
+          }).join("");
+          html += '<form class="p3-cl-add-row" data-cl-form="' + event.id + '">' +
+            '<input type="text" class="p3-cl-input" name="text" enterkeyhint="done" placeholder="VD: Loa, bài Uno, máy ảnh…" maxlength="80" />' +
+            '<select class="p3-cl-sel" name="assignee" aria-label="Người phụ trách">' + assigneeOpts + '</select>' +
+            '<button type="submit" class="p3-cl-add-btn">+ Thêm</button>' +
+            '</form></div>';
+
+          html += "</article>";
         });
         html += "</div>";
         root.innerHTML = html;
@@ -612,7 +947,13 @@
         justVotedKey = null;
       }
 
-      function renderAll() { renderBoard(); renderEvents(); }
+      function renderAll() {
+        renderBoard();
+        renderEvents();
+        if (typeof window.renderGacha === "function") window.renderGacha();
+        if (typeof window.renderMembers === "function") window.renderMembers();
+        if (typeof window.refreshGalleryMetaUI === "function") window.refreshGalleryMetaUI();
+      }
 
       /* ---------------- Shared background (nền chung của cả nhóm) ----------------
          state.background = { mode: "default" | "photo" | "color", value }.
@@ -659,6 +1000,14 @@
       function applyRemoteState(remote) {
         if (!validCalendar(remote)) return false;
         state.people = remote.people;
+        /* Gắn tự động ngày sinh gốc vào 5 thành viên cũ nếu KV chưa lưu trường dob */
+        if (window.__LEGACY_DOBS) {
+          var dobByNorm = {};
+          Object.keys(window.__LEGACY_DOBS).forEach(function (dk) { dobByNorm[normNameKey(window.__LEGACY_DOBS[dk])] = dk; });
+          state.people.forEach(function (p) {
+            if (!p.dob && dobByNorm[normNameKey(p.name)]) p.dob = dobByNorm[normNameKey(p.name)];
+          });
+        }
         state.months = remote.months;
         state.activeMonth = remote.activeMonth && remote.months.indexOf(remote.activeMonth) !== -1
           ? remote.activeMonth : (remote.months[0] || null);
@@ -668,13 +1017,16 @@
         state.budgets = remote.budgets || {};
         migrateBudgetsToWeeks(); /* dữ liệu cũ (theo tháng) -> theo tuần */
         state.events = remote.events || [];
+        state.gacha = remote.gacha && Array.isArray(remote.gacha.lists) && remote.gacha.lists.length ? remote.gacha : null;
+        state.photoMeta = remote.photoMeta && typeof remote.photoMeta === "object" && !Array.isArray(remote.photoMeta) ? remote.photoMeta : {};
         state.background = validBackground(remote.background) || { mode: "default", value: null };
-        /* Tránh trùng id khi thêm người/sự kiện/địa điểm mới. */
+        /* Tránh trùng id khi thêm người/sự kiện/địa điểm/checklist mới. */
         var maxId = 0;
         state.people.forEach(function (p) { if (p.id > maxId) maxId = p.id; });
         state.events.forEach(function (ev) {
           if (ev.id > maxId) maxId = ev.id;
           (ev.places || []).forEach(function (pl) { if (pl.id > maxId) maxId = pl.id; });
+          (ev.checklist || []).forEach(function (cl) { if (cl && cl.id > maxId) maxId = cl.id; });
         });
         nextId = Math.max(nextId, maxId + 1);
         applyBackground();
@@ -701,7 +1053,7 @@
 
       function setEditable(value) {
         editable = value;
-        document.querySelectorAll('#app,#events-root,#add-event-btn,[data-dock-action="bg"],#change-bg-btn,#monthsMenu,#calPickPanel')
+        document.querySelectorAll('#app,#events-root,#gacha-root,#members-root,#add-event-btn,[data-dock-action="bg"],#change-bg-btn,#monthsMenu,#calPickPanel')
           .forEach(el => { el.inert = !value; });
       }
 
@@ -910,6 +1262,199 @@
         if (el) el.innerHTML = errorHTML();
       }
 
+      /* Origin-aware Multi-Slot Popover (Desktop bám sát ô ngày, Mobile dạng bottom sheet) */
+      var p2PopRoot = document.getElementById("p2-popover-root");
+      var p2PopOpen = false;
+      function closeCellPopover() {
+        if (!p2PopRoot || !p2PopOpen) return;
+        p2PopOpen = false;
+        var bd = p2PopRoot.querySelector(".p2-pop-backdrop");
+        var pop = p2PopRoot.querySelector(".p2-popover");
+        if (bd) bd.classList.remove("is-open");
+        if (pop) {
+          pop.classList.remove("is-open");
+          pop.classList.add("is-closing");
+        }
+        setTimeout(function () {
+          if (!p2PopOpen && p2PopRoot) p2PopRoot.innerHTML = "";
+        }, 160);
+      }
+
+      function openCellPopover(person, dateKey, anchorEl) {
+        if (!p2PopRoot) { openCellDialog(person, dateKey); return; }
+        var note = cellNoteOn(person.id, dateKey);
+        var parsed = parseSlots(note);
+        var sel = {
+          sang: parsed.sang,
+          chieu: parsed.chieu,
+          toi: parsed.toi
+        };
+        var extraVal = parsed.extra || "";
+        var allOn = sel.sang && sel.chieu && sel.toi;
+
+        function chipsHTML() {
+          return (
+            '<button type="button" class="p2-slot-chip' + (sel.sang && !allOn ? " is-on" : "") + '" data-slot-key="sang" aria-pressed="' + (sel.sang && !allOn) + '">Sáng</button>' +
+            '<button type="button" class="p2-slot-chip' + (sel.chieu && !allOn ? " is-on" : "") + '" data-slot-key="chieu" aria-pressed="' + (sel.chieu && !allOn) + '">Chiều</button>' +
+            '<button type="button" class="p2-slot-chip' + (sel.toi && !allOn ? " is-on" : "") + '" data-slot-key="toi" aria-pressed="' + (sel.toi && !allOn) + '">Tối</button>' +
+            '<button type="button" class="p2-slot-chip' + (allOn ? " is-on" : "") + '" data-slot-key="all" aria-pressed="' + allOn + '">Cả ngày</button>'
+          );
+        }
+
+        p2PopOpen = true;
+        p2PopRoot.innerHTML =
+          '<div class="p2-pop-backdrop" id="p2PopBd"></div>' +
+          '<div class="p2-popover" id="p2Pop" role="dialog" aria-modal="true" aria-label="Chọn giờ rảnh">' +
+          '<h3 class="p2-pop-title">' + esc(person.name) + " · " + esc(formatDateKey(dateKey)) + '</h3>' +
+          '<span class="p2-pop-sub">Chọn nhanh 1 hoặc nhiều buổi</span>' +
+          '<div class="p2-slot-grid" id="p2SlotGrid">' + chipsHTML() + '</div>' +
+          '<label class="p2-pop-sub" for="p2-cell-extra" style="margin-bottom:0">Ghi chú giờ chi tiết (không bắt buộc)</label>' +
+          '<input id="p2-cell-extra" class="field" type="text" enterkeyhint="done" value="' + esc(extraVal) + '" placeholder="Ví dụ: 19h–22h, sau 17h" />' +
+          '<div class="p2-pop-actions">' +
+          (note ? '<button type="button" class="btn-delete-text" id="p2-pop-clear">Xoá giờ</button>' : '') +
+          '<span class="spacer"></span>' +
+          '<button type="button" class="btn-cancel" id="p2-pop-cancel">Huỷ</button>' +
+          '<button type="button" class="btn-save" id="p2-pop-save">Lưu</button>' +
+          '</div></div>';
+
+        var pop = document.getElementById("p2Pop");
+        var bd = document.getElementById("p2PopBd");
+        if (pop && anchorEl && window.matchMedia("(min-width: 640px)").matches) {
+          var r = anchorEl.getBoundingClientRect();
+          var pw = Math.min(332, window.innerWidth - 24);
+          var ph = pop.offsetHeight || 280;
+          var left = Math.max(12, Math.min(r.left + r.width / 2 - pw / 2, window.innerWidth - pw - 12));
+          var placeBelow = r.bottom + ph + 16 <= window.innerHeight;
+          var top = placeBelow ? (r.bottom + 8) : Math.max(12, r.top - ph - 8);
+          pop.style.left = Math.round(left) + "px";
+          pop.style.top = Math.round(top) + "px";
+          var ox = Math.max(0, Math.min(pw, r.left + r.width / 2 - left));
+          var oy = placeBelow ? 0 : ph;
+          pop.style.setProperty("--pop-ox", Math.round(ox) + "px");
+          pop.style.setProperty("--pop-oy", Math.round(oy) + "px");
+        }
+
+        requestAnimationFrame(function () {
+          if (bd) bd.classList.add("is-open");
+          if (pop) pop.classList.add("is-open");
+        });
+
+        function refreshChips() {
+          allOn = sel.sang && sel.chieu && sel.toi;
+          var grid = document.getElementById("p2SlotGrid");
+          if (!grid) return;
+          grid.querySelectorAll("[data-slot-key]").forEach(function (btn) {
+            var k = btn.getAttribute("data-slot-key");
+            var on = k === "all" ? allOn : (!!sel[k] && !allOn);
+            btn.classList.toggle("is-on", on);
+            btn.setAttribute("aria-pressed", String(on));
+          });
+        }
+
+        p2PopRoot.querySelector("#p2SlotGrid").addEventListener("click", function (e) {
+          var btn = e.target.closest("[data-slot-key]");
+          if (!btn) return;
+          var k = btn.getAttribute("data-slot-key");
+          if (k === "all") {
+            if (allOn) { sel.sang = sel.chieu = sel.toi = false; }
+            else { sel.sang = sel.chieu = sel.toi = true; }
+          } else {
+            if (allOn) {
+              sel.sang = sel.chieu = sel.toi = false;
+              sel[k] = true;
+            } else {
+              sel[k] = !sel[k];
+            }
+          }
+          refreshChips();
+        });
+
+        function savePop() {
+          var extra = (document.getElementById("p2-cell-extra").value || "").trim();
+          var val = formatSlotsNote(sel, extra);
+          setCellNoteOn(person.id, dateKey, val);
+          closeCellPopover();
+          scheduleSave();
+          renderBoard();
+        }
+        bd.addEventListener("click", closeCellPopover);
+        document.getElementById("p2-pop-cancel").addEventListener("click", closeCellPopover);
+        document.getElementById("p2-pop-save").addEventListener("click", savePop);
+        document.getElementById("p2-cell-extra").addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); savePop(); }
+        });
+        var clearBtn = document.getElementById("p2-pop-clear");
+        if (clearBtn) clearBtn.addEventListener("click", function () {
+          setCellNoteOn(person.id, dateKey, "");
+          closeCellPopover();
+          scheduleSave();
+          renderBoard();
+        });
+      }
+
+      function copyLastWeekForMe() {
+        var me = currentUserPerson();
+        if (!me) {
+          if (!state.people.length) { p2Toast("Chưa có thành viên nào trong bảng."); return; }
+          /* Nếu chưa khớp tên tự động thì mở hộp chọn người */
+          var picks = state.people.map(function (p, idx) {
+            return '<button type="button" class="person-pick press" data-cp-id="' + p.id + '" style="background:' + colorFor(p, idx).soft + ';color:' + colorFor(p, idx).ink + '">' + esc(p.name) + '</button>';
+          }).join("");
+          openDialog("Chép lịch tuần trước cho ai?",
+            '<p style="margin:0 0 0.75rem;color:var(--dim);font-size:0.9rem">Chọn tên của bạn để chép lịch từ tuần trước sang tuần đang xem.</p>' +
+            '<div class="person-pick-row">' + picks + '</div>' +
+            '<div class="dialog-actions end"><button type="button" class="btn-cancel press" id="dlg-cancel">Huỷ</button></div>');
+          document.getElementById("dlg-cancel").addEventListener("click", closeDialog);
+          dialogRoot.querySelectorAll("[data-cp-id]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var p = personById(Number(b.getAttribute("data-cp-id")));
+              closeDialog();
+              if (p) runCopyLastWeek(p);
+            });
+          });
+          return;
+        }
+        runCopyLastWeek(me);
+      }
+
+      function runCopyLastWeek(person) {
+        if (!selectedDay) return;
+        var curDates = weekDatesOf(selectedDay);
+        var curMon = parseDateKey(curDates[0]);
+        var prevDates = [];
+        for (var i = 0; i < 7; i++) {
+          prevDates.push(dateKeyOf(new Date(curMon.getFullYear(), curMon.getMonth(), curMon.getDate() - 7 + i)));
+        }
+        var hasPrev = prevDates.some(function (dk) { return cellNoteOn(person.id, dk) !== ""; });
+        if (!hasPrev) {
+          p2Toast("Tuần trước " + person.name + " chưa điền lịch nào để chép.");
+          return;
+        }
+        var hasCur = curDates.some(function (dk) { return cellNoteOn(person.id, dk) !== ""; });
+        var doCopy = function () {
+          var copied = 0;
+          for (var j = 0; j < 7; j++) {
+            var prevNote = cellNoteOn(person.id, prevDates[j]);
+            setCellNoteOn(person.id, curDates[j], prevNote);
+            if (prevNote) copied++;
+          }
+          scheduleSave();
+          renderBoard();
+          p2Toast("Đã chép " + copied + " ngày rảnh từ tuần trước cho " + person.name + "!");
+        };
+        if (hasCur) {
+          openDialog("Ghi đè lịch tuần này?",
+            '<p style="line-height:1.6;margin:0">Tuần này <strong>' + esc(person.name) + '</strong> đã có sẵn dữ liệu. Bạn muốn thay bằng lịch tuần trước không?</p>' +
+            '<div class="dialog-actions end">' +
+            '<button type="button" class="btn-cancel press" id="dlg-cancel">Huỷ</button>' +
+            '<button type="button" class="btn-save press" id="dlg-ok">Chép đè</button></div>');
+          document.getElementById("dlg-cancel").addEventListener("click", closeDialog);
+          document.getElementById("dlg-ok").addEventListener("click", function () { closeDialog(); doCopy(); });
+        } else {
+          doCopy();
+        }
+      }
+
       function openCellDialog(person, dateKey) {
         formError = null;
         var note = cellNoteOn(person.id, dateKey);
@@ -987,20 +1532,69 @@
 
       function openPersonDialog(mode, person) {
         formError = null;
-        openDialog(mode === "add" ? "Thêm người" : "Đổi tên",
-          '<!-- From Uiverse.io by liyaxu123 - https://uiverse.io/liyaxu123/warm-eel-62 -->' +
-          '<div class="uiverse-rename"><input id="person-name" class="uiverse-rename-input" type="text" value="' + (person ? esc(person.name) : "") + '" required />' +
-          '<label><span style="transition-delay:0ms">T</span><span style="transition-delay:50ms">ê</span><span style="transition-delay:100ms">n</span><span style="transition-delay:150ms"> </span><span style="transition-delay:200ms">m</span><span style="transition-delay:250ms">ớ</span><span style="transition-delay:300ms">i</span></label></div>' +
+        var ff = (person && person.funFacts) || {};
+        openDialog(mode === "add" ? "Thêm thành viên mới" : "Sửa hồ sơ · " + person.name,
+          '<label class="field-label" for="person-name">Tên hiển thị</label>' +
+          '<input id="person-name" class="field" type="text" value="' + (person ? esc(person.name) : "") + '" placeholder="Ví dụ: Minh Anh" />' +
+          '<div class="date-grid">' +
+            '<div><label class="field-label" for="person-nick">Biệt danh</label>' +
+            '<input id="person-nick" class="field" type="text" value="' + (person && person.nickname ? esc(person.nickname) : "") + '" placeholder="Ví dụ: Bé Mèo" maxlength="30" /></div>' +
+            '<div><label class="field-label" for="person-dob">Ngày sinh (8 số)</label>' +
+            '<input id="person-dob" class="field" type="text" inputmode="numeric" maxlength="8" value="' + (person && person.dob ? esc(String(person.dob).replace(/\D/g, "")) : "") + '" placeholder="15082007" /></div>' +
+          '</div>' +
+          '<label class="field-label" for="person-mood" style="margin-top:0.85rem">Mood / Bio ngắn</label>' +
+          '<input id="person-mood" class="field" type="text" value="' + (person && person.mood ? esc(person.mood) : "") + '" placeholder="Ví dụ: Đang cháy túi nhưng vẫn đi" maxlength="80" />' +
+          '<div class="date-grid">' +
+            '<div><label class="field-label" for="person-role">Vai trò</label>' +
+            '<input id="person-role" class="field" type="text" value="' + esc(ff.role || "") + '" placeholder="VD: Trùm kèo" maxlength="30" /></div>' +
+            '<div><label class="field-label" for="person-food">Món ruột</label>' +
+            '<input id="person-food" class="field" type="text" value="' + esc(ff.favFood || "") + '" placeholder="VD: Lẩu Thái" maxlength="30" /></div>' +
+          '</div>' +
+          '<label class="field-label" for="person-free" style="margin-top:0.85rem">Khung giờ hay rảnh</label>' +
+          '<input id="person-free" class="field" type="text" value="' + esc(ff.usuallyFree || "") + '" placeholder="VD: Tối cuối tuần" maxlength="40" />' +
           '<div class="form-error-slot"></div>' +
-          '<div class="dialog-actions end">' +
+          '<div class="dialog-actions' + (mode === "add" ? ' end' : '') + '">' +
+          (mode !== "add" && person ? '<button type="button" class="btn-accent press" id="dlg-avatar">Ảnh & màu</button><span class="spacer"></span>' : '') +
           '<button type="button" class="btn-cancel press" id="dlg-cancel">Huỷ</button>' +
-          '<button type="button" class="btn-save press" id="dlg-save">Lưu</button></div>');
+          '<button type="button" class="btn-save press" id="dlg-save">' + (mode === "add" ? "Thêm thành viên" : "Lưu hồ sơ") + '</button></div>');
+        var avDlgBtn = document.getElementById("dlg-avatar");
+        if (avDlgBtn && person) {
+          avDlgBtn.addEventListener("click", function () {
+            closeDialog();
+            openAvatarDialog(person, state.people.indexOf(person));
+          });
+        }
+        var dobEl = document.getElementById("person-dob");
+        dobEl.addEventListener("input", function () { dobEl.value = dobEl.value.replace(/\D/g, "").slice(0, 8); });
         document.getElementById("dlg-cancel").addEventListener("click", closeDialog);
         document.getElementById("dlg-save").addEventListener("click", function () {
           var name = document.getElementById("person-name").value.trim();
+          var nick = document.getElementById("person-nick").value.trim();
+          var dob = dobEl.value.replace(/\D/g, "");
+          var mood = document.getElementById("person-mood").value.trim();
+          var role = document.getElementById("person-role").value.trim();
+          var favFood = document.getElementById("person-food").value.trim();
+          var usuallyFree = document.getElementById("person-free").value.trim();
           if (!name) { setError("Bạn nhập tên trước khi lưu nhé."); return; }
-          if (mode === "add") state.people.push({ id: uid(), name: name, avatar: null });
-          else person.name = name;
+          if (dob.length > 0 && dob.length !== 8) { setError("Ngày sinh cần đủ 8 số (DDMMYYYY) hoặc để trống."); return; }
+          if (dob.length === 8) {
+            var dn = parseInt(dob.slice(0, 2), 10), mn = parseInt(dob.slice(2, 4), 10), yn = parseInt(dob.slice(4, 8), 10);
+            var probe = new Date(yn, mn - 1, dn);
+            if (!(mn >= 1 && mn <= 12 && dn >= 1 && dn <= 31 && yn >= 1900 && probe.getFullYear() === yn && probe.getMonth() === mn - 1 && probe.getDate() === dn)) {
+              setError("Ngày sinh chưa hợp lệ, bạn kiểm tra lại nhé.");
+              return;
+            }
+          }
+          var funFacts = { role: role, favFood: favFood, usuallyFree: usuallyFree };
+          if (mode === "add") {
+            state.people.push({ id: uid(), name: name, avatar: null, dob: dob, nickname: nick, mood: mood, funFacts: funFacts });
+          } else {
+            person.name = name;
+            person.nickname = nick;
+            person.dob = dob;
+            person.mood = mood;
+            person.funFacts = funFacts;
+          }
           closeDialog(); scheduleSave(); renderAll();
         });
       }
@@ -1036,20 +1630,21 @@
         document.getElementById("dlg-ok").addEventListener("click", function () { closeDialog(); run(); });
       }
 
-      function openEventDialog() {
+      function openEventDialog(prefill) {
         formError = null;
+        var pf = prefill && typeof prefill === "object" && !(prefill instanceof Event) ? prefill : {};
         openDialog("Thêm sự kiện lớn",
           '<label class="field-label" for="event-title">Tên chuyến đi</label>' +
-          '<input id="event-title" class="field" type="text" value="" placeholder="Ví dụ: Đi Đà Lạt xả hơi" />' +
+          '<input id="event-title" class="field" type="text" value="' + esc(pf.title || "") + '" placeholder="Ví dụ: Đi Đà Lạt xả hơi" />' +
           '<div class="date-grid"><div>' +
           '<label class="field-label" for="event-start">Ngày đi</label>' +
-          '<input id="event-start" class="field" type="date" value="" />' +
+          '<input id="event-start" class="field" type="date" value="' + esc(pf.startDate || "") + '" />' +
           '</div><div>' +
           '<label class="field-label" for="event-end">Ngày về</label>' +
-          '<input id="event-end" class="field" type="date" value="" />' +
+          '<input id="event-end" class="field" type="date" value="' + esc(pf.endDate || "") + '" />' +
           "</div></div>" +
           '<label class="field-label" for="event-note" style="margin-top:1rem">Ghi chú (không bắt buộc)</label>' +
-          '<input id="event-note" class="field" type="text" value="" placeholder="Ví dụ: Thuê xe 7 chỗ, ở gần chợ đêm" />' +
+          '<input id="event-note" class="field" type="text" value="' + esc(pf.note || "") + '" placeholder="Ví dụ: Thuê xe 7 chỗ, ở gần chợ đêm" />' +
           '<div class="form-error-slot"></div>' +
           '<div class="dialog-actions end">' +
           '<button type="button" class="btn-cancel press" id="dlg-cancel">Huỷ</button>' +
@@ -1063,7 +1658,7 @@
           if (!title) { setError("Bạn đặt tên cho chuyến đi trước nhé."); return; }
           if (!start || !end) { setError("Bạn chọn ngày đi và ngày về nhé."); return; }
           if (end < start) { setError("Ngày về phải sau ngày đi nhé bạn."); return; }
-          state.events.push({ id: uid(), title: title, startDate: start, endDate: end, note: note, places: [], votes: {} });
+          state.events.push({ id: uid(), title: title, startDate: start, endDate: end, note: note, places: [], votes: {}, checklist: [] });
           closeDialog(); scheduleSave(); renderEvents();
         });
       }
@@ -1106,7 +1701,7 @@
           var place = document.getElementById("place-name").value.trim();
           if (!place) { setError("Bạn ghi địa điểm muốn đi trước nhé."); return; }
           if (!selectedId) { setError("Chưa có người nào trong bảng để gợi ý."); return; }
-          event.places.push({ id: uid(), personId: selectedId, place: place });
+          event.places.push({ id: uid(), personId: selectedId, place: place, votes: [selectedId] });
           closeDialog(); scheduleSave(); renderEvents();
         });
       }
@@ -1763,9 +2358,52 @@
             if (state.activeMonth === key) state.activeMonth = state.months[0] || null;
             scheduleSave(); renderBoard();
           });
+        } else if (action === "week-prev" || action === "week-next") {
+          var wkBase = parseDateKey(selectedDay || todayKey()) || new Date();
+          var wkShifted = new Date(wkBase.getFullYear(), wkBase.getMonth(), wkBase.getDate() + (action === "week-next" ? 7 : -7));
+          var wkNewDate = dateKeyOf(wkShifted);
+          var wkNewMk = wkNewDate.slice(0, 7);
+          if (state.months.indexOf(wkNewMk) === -1) {
+            state.months.push(wkNewMk);
+            state.months.sort();
+          }
+          state.activeMonth = wkNewMk;
+          calViewMonth = wkNewMk;
+          selectedDay = wkNewDate;
+          calPeekDay = null;
+          renderBoard();
+        } else if (action === "toggle-paint") {
+          quickPaint.on = !quickPaint.on;
+          renderBoard();
+          p2Toast(quickPaint.on ? "Chế độ Tô nhanh đã bật — chạm hoặc kéo để tô!" : "Đã tắt Tô nhanh.");
+        } else if (action === "pick-brush") {
+          quickPaint.brush = btn.getAttribute("data-brush") || "";
+          renderBoard();
+        } else if (action === "copy-prev-week") {
+          copyLastWeekForMe();
+        } else if (action === "make-event") {
+          var mDate = btn.getAttribute("data-date") || "";
+          var mSlot = btn.getAttribute("data-slot") || "";
+          openEventDialog({
+            startDate: mDate,
+            endDate: mDate,
+            note: mSlot ? ("Chốt buổi " + mSlot) : ""
+          });
+        } else if (action === "shuffle-memory") {
+          pickMemoryPhoto(true);
+          renderBoard();
+        } else if (action === "open-memory") {
+          var pid = btn.getAttribute("data-photo-id");
+          var isSample = btn.getAttribute("data-sample") === "1";
+          if (!isSample && pid && typeof window.__openGalleryPhotoById === "function") {
+            window.__openGalleryPhotoById(pid);
+          } else {
+            window.location.hash = "#anh-nhom";
+          }
         } else if (action === "cell") {
+          if (quickPaint.on) return; /* Tô nhanh xử lý qua pointerdown/drag */
           var person = personById(id);
-          if (person) openCellDialog(person, btn.getAttribute("data-date"));
+          if (person) openCellPopover(person, btn.getAttribute("data-date"), btn);
         } else if (action === "budget") {
           var bp = personById(id);
           if (bp) openBudgetDialog(bp);
@@ -1790,6 +2428,40 @@
           var ev2 = null;
           state.events.forEach(function (x) { if (x.id === id) ev2 = x; });
           if (ev2) openPlaceDialog(ev2);
+        } else if (action === "vote-place") {
+          var vpEvId = Number(btn.getAttribute("data-event"));
+          var vpMe = currentUserPerson();
+          var vpUid = vpMe ? vpMe.id : (state.people.length ? state.people[0].id : 0);
+          if (!vpUid) { p2Toast("Cần ít nhất 1 thành viên để vote địa điểm."); return; }
+          state.events.forEach(function (x) {
+            if (x.id === vpEvId) {
+              (x.places || []).forEach(function (pl) {
+                if (pl.id === id) {
+                  if (!Array.isArray(pl.votes)) pl.votes = [];
+                  var ix = pl.votes.indexOf(vpUid);
+                  if (ix >= 0) pl.votes.splice(ix, 1);
+                  else pl.votes.push(vpUid);
+                }
+              });
+            }
+          });
+          scheduleSave(); renderEvents();
+        } else if (action === "toggle-cl") {
+          var clEvId = Number(btn.getAttribute("data-event"));
+          state.events.forEach(function (x) {
+            if (x.id === clEvId && Array.isArray(x.checklist)) {
+              x.checklist.forEach(function (cl) { if (cl.id === id) cl.done = !cl.done; });
+            }
+          });
+          scheduleSave(); renderEvents();
+        } else if (action === "del-cl") {
+          var dclEvId = Number(btn.getAttribute("data-event"));
+          state.events.forEach(function (x) {
+            if (x.id === dclEvId && Array.isArray(x.checklist)) {
+              x.checklist = x.checklist.filter(function (cl) { return cl.id !== id; });
+            }
+          });
+          scheduleSave(); renderEvents();
         } else if (action === "remove-place") {
           var evId = Number(btn.getAttribute("data-event"));
           state.events.forEach(function (x) {
@@ -1810,12 +2482,205 @@
         }
       });
 
-      document.getElementById("add-event-btn").addEventListener("click", openEventDialog);
+      document.getElementById("add-event-btn").addEventListener("click", function () { openEventDialog(); });
       var bgBtnEl = document.getElementById("change-bg-btn") || document.querySelector('[data-dock-action="bg"]');
       if (bgBtnEl) bgBtnEl.addEventListener("click", openBackgroundDialog);
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape" && dialogRoot.innerHTML) closeDialog();
+        if (e.key === "Escape") {
+          if (p2PopOpen) closeCellPopover();
+          else if (dialogRoot.innerHTML) closeDialog();
+        }
       });
+
+      /* ---------------- Quick Paint pointer dragging ---------------- */
+      var p2Dragging = false;
+      var p2DragPid = null;
+      var p2LastPainted = null;
+      function p2ApplyBrush(cellBtn, isFirst) {
+        if (!quickPaint.on || !cellBtn) return;
+        var pid = Number(cellBtn.getAttribute("data-id") || 0);
+        var dk = cellBtn.getAttribute("data-date");
+        if (!pid || !dk) return;
+        var key = pid + ":" + dk;
+        if (key === p2LastPainted) return;
+        p2LastPainted = key;
+        var cur = cellNoteOn(pid, dk);
+        var next = quickPaint.brush;
+        /* Chạm lẻ 1 ô trùng đúng cọ -> tự gỡ cho tiện; khi kéo quét -> tô đè đều tay. */
+        if (isFirst && next && cur === next) next = "";
+        setCellNoteOn(pid, dk, next);
+        playClick(false);
+        /* Cập nhật nhanh UI trực tiếp để kéo cực mượt */
+        var person = personById(pid);
+        var pIdx = state.people.indexOf(person);
+        if (person) {
+          var color = colorFor(person, pIdx);
+          if (next) {
+            cellBtn.classList.remove("empty");
+            cellBtn.style.backgroundColor = color.soft;
+            cellBtn.style.color = color.ink;
+            cellBtn.innerHTML = "<span>" + esc(next) + "</span>";
+          } else {
+            cellBtn.classList.add("empty");
+            cellBtn.style.backgroundColor = "";
+            cellBtn.style.color = "";
+            cellBtn.innerHTML = "<span>+</span>";
+          }
+        }
+        scheduleSave();
+      }
+      document.addEventListener("pointerdown", function (e) {
+        if (!quickPaint.on || !e.isPrimary || e.button > 0) return;
+        var cell = e.target && e.target.closest ? e.target.closest(".board.is-painting .day-cell") : null;
+        if (!cell) return;
+        p2Dragging = true;
+        p2DragPid = e.pointerId;
+        p2LastPainted = null;
+        p2ApplyBrush(cell, true);
+      });
+      document.addEventListener("pointermove", function (e) {
+        if (!p2Dragging || e.pointerId !== p2DragPid) return;
+        var el = document.elementFromPoint(e.clientX, e.clientY);
+        var cell = el && el.closest ? el.closest(".board.is-painting .day-cell") : null;
+        if (cell) p2ApplyBrush(cell, false);
+      });
+      function p2EndDrag() {
+        if (!p2Dragging) return;
+        p2Dragging = false;
+        p2DragPid = null;
+        p2LastPainted = null;
+        renderBoard(); /* tính lại trùng buổi + chấm tròn trên lịch tháng */
+      }
+      window.addEventListener("pointerup", p2EndDrag);
+      window.addEventListener("pointercancel", p2EndDrag);
+
+      /* Thêm món vào Checklist đồ cần mang ngay trong thẻ Kèo */
+      document.addEventListener("submit", function (e) {
+        var form = e.target && e.target.closest ? e.target.closest("[data-cl-form]") : null;
+        if (!form) return;
+        e.preventDefault();
+        var evId = Number(form.getAttribute("data-cl-form") || 0);
+        var txtEl = form.querySelector('input[name="text"]');
+        var selEl = form.querySelector('select[name="assignee"]');
+        var text = txtEl ? txtEl.value.trim() : "";
+        if (!text) return;
+        var assigneeId = selEl && selEl.value ? Number(selEl.value) : null;
+        state.events.forEach(function (ev) {
+          if (ev.id === evId) {
+            if (!Array.isArray(ev.checklist)) ev.checklist = [];
+            ev.checklist.push({ id: uid(), text: text, assigneeId: assigneeId, done: false });
+          }
+        });
+        scheduleSave(); renderEvents();
+      });
+
+      /* Cầu nối sạch cho Vòng quay Gacha (gacha.js) */
+      window.__gachaBridge = {
+        getGacha: function () { return state.gacha || null; },
+        setGacha: function (g) { state.gacha = g; },
+        getPeople: function () { return state.people; },
+        save: function () { scheduleSave(); },
+        playTick: function () { playClick(false); },
+        toast: function (msg) { p2Toast(msg); },
+        confirm: function (msg, cb) { openConfirm(msg, cb); },
+        openNewListDialog: function (onCreate) {
+          formError = null;
+          openDialog("Tạo chủ đề vòng quay mới",
+            '<label class="field-label" for="gacha-list-name">Tên chủ đề</label>' +
+            '<input id="gacha-list-name" class="field" type="text" placeholder="Ví dụ: Uống gì chiều nay?" maxlength="40" />' +
+            '<div class="form-error-slot"></div>' +
+            '<div class="dialog-actions end">' +
+            '<button type="button" class="btn-cancel press" id="dlg-cancel">Huỷ</button>' +
+            '<button type="button" class="btn-save press" id="dlg-save">Tạo chủ đề</button></div>');
+          document.getElementById("dlg-cancel").addEventListener("click", closeDialog);
+          document.getElementById("dlg-save").addEventListener("click", function () {
+            var name = document.getElementById("gacha-list-name").value.trim();
+            if (!name) { setError("Bạn đặt tên cho chủ đề trước nhé."); return; }
+            closeDialog();
+            onCreate(name);
+          });
+        },
+        addResultToEvent: function (value) {
+          if (!state.events.length) {
+            openEventDialog({ title: value, note: "Chốt từ vòng quay Gacha" });
+            return;
+          }
+          var picks = state.events.map(function (ev) {
+            return '<button type="button" class="person-pick press" data-ge-id="' + ev.id + '" style="background:#ece7ff;color:#4a2fd6">' + esc(ev.title) + '</button>';
+          }).join("");
+          openDialog("Thêm “" + value + "” vào kèo nào?",
+            '<p style="margin:0 0 0.75rem;color:var(--dim);font-size:0.9rem">Chọn chuyến đi để thêm vào mục gợi ý địa điểm, hoặc tạo kèo mới.</p>' +
+            '<div class="person-pick-row">' + picks + '</div>' +
+            '<div class="dialog-actions"><button type="button" class="btn-accent press" id="dlg-new-ev">+ Tạo kèo mới</button><span class="spacer"></span><button type="button" class="btn-cancel press" id="dlg-cancel">Huỷ</button></div>');
+          document.getElementById("dlg-cancel").addEventListener("click", closeDialog);
+          document.getElementById("dlg-new-ev").addEventListener("click", function () {
+            closeDialog();
+            if (typeof window.switchAppView === "function") window.switchAppView("lich", true);
+            setTimeout(function () { openEventDialog({ title: value, note: "Chốt từ vòng quay Gacha" }); }, 60);
+          });
+          dialogRoot.querySelectorAll("[data-ge-id]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var evId = Number(b.getAttribute("data-ge-id"));
+              var me = currentUserPerson();
+              var pid = me ? me.id : (state.people.length ? state.people[0].id : 0);
+              state.events.forEach(function (ev) {
+                if (ev.id === evId) {
+                  if (!Array.isArray(ev.places)) ev.places = [];
+                  ev.places.push({ id: uid(), personId: pid, place: value, votes: pid ? [pid] : [] });
+                }
+              });
+              closeDialog(); scheduleSave(); renderEvents();
+              if (typeof window.switchAppView === "function") window.switchAppView("lich", true);
+              setTimeout(function () {
+                var er = document.getElementById("events-root");
+                if (er) er.scrollIntoView({ behavior: "smooth", block: "start" });
+              }, 80);
+              p2Toast("Đã thêm “" + value + "” vào gợi ý địa điểm!");
+            });
+          });
+        }
+      };
+
+      /* Cầu nối chung cho members.js & gallery.js (photoMeta, reactions, member profiles) */
+      window.__appBridge = {
+        getPeople: function () { return state.people; },
+        personById: function (id) { return personById(id); },
+        colorFor: function (person, idx) { return colorFor(person, idx); },
+        currentUser: function () { return currentUserPerson(); },
+        getPhotoMeta: function () {
+          if (!state.photoMeta || typeof state.photoMeta !== "object") state.photoMeta = {};
+          return state.photoMeta;
+        },
+        setPhotoMetaItem: function (fileId, patch) {
+          if (!fileId) return;
+          if (!state.photoMeta || typeof state.photoMeta !== "object") state.photoMeta = {};
+          var prev = state.photoMeta[fileId] || { caption: "", category: "group", memberTags: [], reactions: {} };
+          Object.keys(patch).forEach(function (k) { prev[k] = patch[k]; });
+          state.photoMeta[fileId] = prev;
+          scheduleSave();
+        },
+        togglePhotoReaction: function (fileId, emoji) {
+          if (!fileId) return;
+          if (!state.photoMeta || typeof state.photoMeta !== "object") state.photoMeta = {};
+          var me = currentUserPerson();
+          var uid2 = me ? me.id : (state.people.length ? state.people[0].id : 0);
+          if (!uid2) return;
+          var item = state.photoMeta[fileId] || { caption: "", category: "group", memberTags: [], reactions: {} };
+          if (!item.reactions || typeof item.reactions !== "object") item.reactions = {};
+          var arr = Array.isArray(item.reactions[emoji]) ? item.reactions[emoji] : [];
+          var ix = arr.indexOf(uid2);
+          if (ix >= 0) arr.splice(ix, 1);
+          else arr.push(uid2);
+          item.reactions[emoji] = arr;
+          state.photoMeta[fileId] = item;
+          scheduleSave();
+        },
+        openAvatarDialog: function (p, idx) { openAvatarDialog(p, idx); },
+        openPersonDialog: function (mode, p) { openPersonDialog(mode, p); },
+        toast: function (msg) { p2Toast(msg); }
+      };
+
+      /* Làm mới widget Polaroid khi Drive tải xong ảnh (đã bỏ widget nên không cần vẽ lại) */
 
       /* ---------------- Splash / màn hình giới thiệu ----------------
          Màn chào chỉ hiện 1 lần khi vào web: bấm "Vào trang chính" là
@@ -1872,7 +2737,11 @@
             var text = node.nodeValue;
             if (!text) return;
             var inAccent = false, p = node.parentNode;
-            while (p && p !== el) { if (p.classList && (p.classList.contains("accent") || p.classList.contains("title-accent"))) { inAccent = true; break; } p = p.parentNode; }
+            while (p && p !== el) {
+              if (p.classList && (p.classList.contains("accent") || p.classList.contains("title-accent") || p.classList.contains("marked"))) { inAccent = true; break; }
+              if (el.classList && el.classList.contains("splash-title") && p.parentNode === el && p.tagName === "SPAN") { inAccent = true; break; }
+              p = p.parentNode;
+            }
             var parts = (window.Intl && Intl.Segmenter)
               ? Array.from(new Intl.Segmenter("vi", { granularity: "grapheme" }).segment(text), function (s) { return s.segment; })
               : Array.from(text);
@@ -1894,13 +2763,14 @@
           if (!spans.length) return;
           var fs = parseFloat(window.getComputedStyle(el).fontSize) || 24;
           var amp = Math.round(fs * 0.17);
-          var L = spans.map(function (s) { return { el: s, x: 0, y: 0, v: 0 }; });
-          var px = null, raf = 0;
+          var L = spans.map(function (s) { return { el: s, x: 0, y0: 0, y: 0, v: 0 }; });
+          var px = null, py = null, raf = 0;
           function measure() {
             var r = el.getBoundingClientRect();
             L.forEach(function (l) {
               var b = l.el.getBoundingClientRect();
               l.x = b.left + b.width / 2 - r.left;
+              l.y0 = b.top + b.height / 2 - r.top;
             });
           }
           function g(d, s) { return Math.exp(-(d * d) / (2 * s * s)); }
@@ -1910,7 +2780,11 @@
             var moving = false;
             L.forEach(function (l) {
               var tgt = 0;
-              if (px != null) tgt -= amp * g(l.x - px, SIG);
+              if (px != null) {
+                var dy = py != null ? (l.y0 - py) : 0;
+                var yFactor = py != null ? (Math.abs(dy) < fs * 0.72 ? 1 : 0) : 1;
+                tgt -= amp * g(l.x - px, SIG) * yFactor;
+              }
               l.v += (tgt - l.y) * 0.16;
               l.v *= 0.8;
               l.y += l.v;
@@ -1923,15 +2797,17 @@
             if (moving) raf = requestAnimationFrame(tick);
           }
           function kick() { if (!raf) raf = requestAnimationFrame(tick); }
-          function local(e) { var r = el.getBoundingClientRect(); return e.clientX - r.left; }
+          function local(e) { var r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
           el.addEventListener('pointerenter', measure);
-          el.addEventListener("pointermove", function (e) { px = local(e); kick(); });
-          el.addEventListener("pointerleave", function () { px = null; kick(); });
+          el.addEventListener("pointermove", function (e) { var pt = local(e); px = pt.x; py = pt.y; kick(); });
+          el.addEventListener("pointerleave", function () { px = null; py = null; kick(); });
         }
         var title = document.querySelector("h1.title");
         var evHead = document.querySelector(".events-head h2");
+        var splashTitle = document.querySelector(".splash-title");
         if (title) ripple(title);
         if (evHead) ripple(evHead);
+        if (splashTitle) ripple(splashTitle);
       })();
       /* Khoá cuộn trang chính trong lúc màn chào đang hiện; mở lại khi vào trang chính. */
       if (document.getElementById("splash")) document.body.style.overflow = "hidden";

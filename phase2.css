@@ -1,0 +1,532 @@
+/* ============================================================
+   PHASE 2 — Built seamlessly on the original source aesthetic
+   (Lavender Pastel #6c4cf1 · Liquid Glass · Baloo 2 · Be Vietnam Pro)
+   Zero overrides to the original splash, dock, colors, or cards.
+   ============================================================ */
+
+/* ---- Right column stack (Calendar + Random Memory Polaroid) ---- */
+.board-side {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .board-layout > .board-side {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 1rem;
+  }
+  .board-layout > .board-side > .calendar-card {
+    margin-top: 0;
+    padding: 1rem 0.875rem 0.875rem;
+    position: static;
+    box-shadow: 0 18px 44px rgba(43,35,80,0.18), var(--glass-edge);
+  }
+  .board-layout > .board-side > .calendar-card .cal-grid { gap: 4px; }
+  .board-layout > .board-side > .calendar-card .cal-day { min-height: 2.5rem; font-size: 0.875rem; border-radius: 11px; }
+  .board-layout > .board-side > .calendar-card .cal-blank { min-height: 2.5rem; }
+  .board-layout > .board-side > .calendar-card .cal-head h2 { font-size: 1.125rem; }
+}
+@media (max-width: 1023px) {
+  .board-side { margin-top: 1rem; }
+  .board-side > .calendar-card { margin-top: 0; }
+}
+
+/* ---- Week header with inline quick tools + prev / today / next ---- */
+.p2-week-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.65rem;
+  margin-bottom: 0.75rem;
+}
+.p2-week-head .board-week-title {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.p2-week-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+}
+.p2-quick-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.p2-week-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.p2-wk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0.25rem 0.62rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(236,231,255,0.62);
+  border: 1px solid rgba(255,255,255,0.75);
+  box-shadow: 0 3px 10px rgba(108,76,241,0.12), var(--glass-edge);
+  transition: transform .18s var(--ux-ease), background-color .18s ease, box-shadow .18s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+.p2-wk-btn:active { transform: scale(0.95); }
+.p2-wk-btn.is-today {
+  background: rgba(108,76,241,0.88);
+  color: #fff;
+  border-color: rgba(255,255,255,0.55);
+}
+@media (hover: hover) and (pointer: fine) {
+  .p2-wk-btn:hover { background: rgba(236,231,255,0.92); transform: translateY(-1px); }
+  .p2-wk-btn.is-today:hover { background: rgba(98,64,235,0.95); }
+}
+
+/* ---- Compact Inline Quick Tools (no background bar) ---- */
+.p2-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 30px;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--dim);
+  background: rgba(255,255,255,0.76);
+  border: 1px solid rgba(43,35,80,0.08);
+  box-shadow: 0 2px 6px -2px rgba(43,35,80,0.1);
+  transition: transform .15s var(--ux-ease), background-color .18s ease, color .18s ease, box-shadow .18s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+.p2-tool-btn svg { flex: none; opacity: 0.85; }
+.p2-tool-btn:active { transform: scale(0.95); }
+.p2-tool-btn.is-on {
+  background: rgba(108,76,241,0.9);
+  color: #fff;
+  border-color: rgba(255,255,255,0.5);
+  box-shadow: 0 6px 14px -6px rgba(108,76,241,0.45);
+}
+.p2-tool-btn.is-on svg { opacity: 1; }
+.p2-switch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b9b3d4;
+  transition: background-color .18s ease, transform .18s var(--ux-ease);
+}
+.p2-tool-btn.is-on .p2-switch-dot {
+  background: #ffd93b;
+  transform: scale(1.2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .p2-tool-btn:not(.is-on):hover { background: #fff; color: var(--text); transform: translateY(-1px); }
+}
+
+.p2-brushes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.7rem;
+}
+.p2-brushes-hint {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--dim);
+  margin-right: 0.2rem;
+}
+.p2-brush {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 36px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(236,231,255,0.68);
+  border: 1.5px solid transparent;
+  transition: transform .13s var(--ux-ease), background-color .15s ease, color .15s ease, border-color .15s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.p2-brush:active { transform: scale(0.94); }
+.p2-brush.is-selected {
+  background: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 4px 12px -4px rgba(108,76,241,0.32);
+}
+.p2-brush[data-brush=""] {
+  color: var(--danger-ink);
+  background: rgba(255,228,224,0.75);
+}
+.p2-brush[data-brush=""].is-selected {
+  border-color: var(--danger);
+  background: #fff;
+}
+
+/* Paint mode board affordance */
+.board.is-painting .day-cell {
+  cursor: crosshair;
+  touch-action: none;
+}
+.board.is-painting .day-cell.empty {
+  border: 1.5px dashed rgba(108,76,241,0.42);
+}
+@media (hover: hover) and (pointer: fine) {
+  .board.is-painting .day-cell:hover {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+/* ---- Origin-aware Multi-Slot Popover ---- */
+.p2-pop-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  background: rgba(43,35,80,0.18);
+  opacity: 0;
+  transition: opacity 150ms var(--ux-ease);
+}
+.p2-pop-backdrop.is-open { opacity: 1; }
+
+.p2-popover {
+  position: fixed;
+  z-index: 191;
+  width: min(332px, calc(100vw - 24px));
+  padding: 1rem;
+  border-radius: 22px;
+  background: rgba(255,255,255,0.95);
+  border: 1px solid rgba(255,255,255,0.9);
+  box-shadow: 0 22px 52px -12px rgba(43,35,80,0.28), 0 4px 14px rgba(43,35,80,0.08);
+  color: var(--text);
+  transform-origin: var(--pop-ox, 50%) var(--pop-oy, 50%);
+  transform: scale(0.94) translateY(4px);
+  opacity: 0;
+  transition: transform 180ms var(--ux-ease), opacity 150ms var(--ux-ease);
+}
+.p2-popover.is-open {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+.p2-popover.is-closing {
+  transform: scale(0.95) translateY(4px);
+  opacity: 0;
+  transition-duration: 130ms;
+}
+@media (max-width: 639px) {
+  .p2-pop-backdrop { background: rgba(43,35,80,0.32); }
+  .p2-popover {
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 24px 24px 0 0;
+    padding: 1.125rem 1rem max(1.125rem, env(safe-area-inset-bottom));
+    transform-origin: center bottom;
+    transform: translateY(18px);
+  }
+  .p2-popover.is-open { transform: translateY(0); }
+  .p2-popover.is-closing { transform: translateY(16px); }
+}
+
+.p2-pop-title {
+  margin: 0 0 0.625rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.p2-pop-sub {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--dim);
+  margin-bottom: 0.5rem;
+}
+.p2-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+.p2-slot-chip {
+  min-height: 42px;
+  border-radius: 14px;
+  padding: 0.45rem 0.75rem;
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--text);
+  background: rgba(236,231,255,0.52);
+  border: 1.5px solid rgba(108,76,241,0.16);
+  transition: transform .12s var(--ux-ease), background-color .15s ease, color .15s ease, border-color .15s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.p2-slot-chip:active { transform: scale(0.96); }
+.p2-slot-chip.is-on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 6px 14px -6px rgba(108,76,241,0.5);
+}
+.p2-popover .field {
+  font-size: 16px;
+  margin-top: 0.35rem;
+  background: #fff;
+  border-color: #dfd8f6;
+}
+.p2-pop-actions {
+  margin-top: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.p2-pop-actions .spacer { flex: 1; }
+.p2-pop-actions button { min-height: 40px; padding: 0.45rem 0.95rem; font-size: 0.9375rem; }
+
+/* ---- Smart Slot Matching Cards ---- */
+.p2-match-group-title {
+  margin: 0.875rem 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.shared-day.is-mismatch {
+  background: rgba(255,243,207,0.72);
+  border-color: rgba(242,176,30,0.45);
+}
+.shared-day.is-mismatch .day-name { color: var(--gold-ink); }
+.shared-day.is-near {
+  background: rgba(236,231,255,0.58);
+  border-color: rgba(108,76,241,0.22);
+}
+.shared-day.is-near .day-name { color: var(--accent); }
+.p2-match-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.5rem;
+}
+.p2-slot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(31,175,122,0.16);
+  color: var(--green-ink);
+}
+.shared-day.is-mismatch .p2-slot-badge {
+  background: rgba(242,176,30,0.24);
+  color: var(--gold-ink);
+}
+.shared-day.is-near .p2-slot-badge {
+  background: rgba(108,76,241,0.14);
+  color: var(--accent);
+}
+.p2-missing-line {
+  margin: 0.3rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--dim);
+}
+.p2-make-event-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+  min-height: 34px;
+  padding: 0.3rem 0.8rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 6px 14px -6px rgba(108,76,241,0.5);
+  transition: transform .15s var(--ux-ease), background-color .15s ease;
+  touch-action: manipulation;
+}
+.p2-make-event-btn:active { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) {
+  .p2-make-event-btn:hover { background: #5a38e0; transform: translateY(-1px); }
+}
+
+/* ---- Random Memory Polaroid Widget ---- */
+.p2-memory-card {
+  padding: 1rem;
+  text-align: center;
+}
+.p2-memory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.p2-memory-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.p2-shuffle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(236,231,255,0.68);
+  border: 1px solid rgba(255,255,255,0.8);
+  transition: transform .15s var(--ux-ease), background-color .15s ease;
+  touch-action: manipulation;
+}
+.p2-shuffle-btn:active { transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) {
+  .p2-shuffle-btn:hover { background: #fff; }
+}
+
+.p2-polaroid {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0.6rem 0.6rem 0.85rem;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgba(43,35,80,0.08);
+  box-shadow: 0 12px 26px -10px rgba(43,35,80,0.22);
+  text-align: left;
+  transition: transform .22s var(--ux-ease), box-shadow .22s var(--ux-ease);
+  cursor: pointer;
+}
+.p2-polaroid::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-2deg);
+  width: 58px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgba(255,221,122,0.72);
+  border: 1px solid rgba(255,255,255,0.7);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .p2-polaroid:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 32px -12px rgba(43,35,80,0.28);
+  }
+}
+.p2-polaroid:active { transform: scale(0.98); }
+.p2-polaroid-frame {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #f2effc;
+  display: grid;
+  place-items: center;
+}
+.p2-polaroid-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.p2-polaroid-empty {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--dim);
+  line-height: 1.5;
+}
+.p2-polaroid-cap {
+  margin-top: 0.55rem;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.p2-polaroid-meta {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+/* ---- Subtle Toast ---- */
+.p2-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(14px);
+  z-index: 260;
+  padding: 0.65rem 1.2rem;
+  border-radius: 9999px;
+  background: #2b2350;
+  color: #f4f1ff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 14px 36px rgba(20,14,48,0.32);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ux-ease), transform 200ms var(--ux-ease);
+  max-width: calc(100vw - 32px);
+  text-align: center;
+}
+.p2-toast.is-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+@media (min-width: 1024px) {
+  .p2-toast { bottom: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p2-popover, .p2-pop-backdrop, .p2-toast, .p2-polaroid, .p2-wk-btn, .p2-tool-btn, .p2-brush, .p2-slot-chip, .p2-make-event-btn {
+    transition-duration: 120ms !important;
+    transform: none !important;
+  }
+}

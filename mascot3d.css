@@ -1,0 +1,242 @@
+/* ============================================================
+   Interactive 3D Bé Ma Mascot Stage (WebGL + SVG fallback)
+   Blends seamlessly into header.hero · Zero overrides to app.css
+   ============================================================ */
+
+.hero-mascot-stage {
+  position: absolute;
+  right: 2.5%;
+  top: 52%;
+  width: 256px;
+  height: 196px;
+  transform: translateY(-50%);
+  z-index: 4;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  display: grid;
+  place-items: center;
+}
+.hero-mascot-stage:focus,
+.hero-mascot-stage:active {
+  outline: none;
+  box-shadow: none;
+}
+.hero-mascot-stage.is-kbd-focus:focus-visible {
+  border-radius: 28px;
+  box-shadow: 0 0 0 3px rgba(108, 76, 241, 0.42);
+}
+.hero-mascot-stage.is-dragging {
+  cursor: grabbing;
+}
+.hero-mascot-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+/* Hide 2D fallback SVG by default so it never flashes before WebGL loads */
+.hero-mascot-stage > .hero-mascot {
+  display: none;
+}
+.hero-mascot-stage.is-fallback > .hero-mascot {
+  display: block;
+  position: static;
+  width: 184px;
+  transform: rotate(5deg);
+  transition: transform 220ms var(--ux-ease);
+  pointer-events: none;
+}
+
+/* Cute interactive speech bubble — sits to the LEFT of Bé Ma on header so it never clips top edge */
+.mascot-bubble {
+  position: absolute;
+  right: calc(100% + 2px);
+  top: 34%;
+  max-width: 320px;
+  padding: 0.42rem 0.85rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.97);
+  color: #3a277e;
+  border: 1px solid rgba(108, 76, 241, 0.18);
+  box-shadow: 0 10px 24px -8px rgba(48, 30, 112, 0.28);
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(6px, -50%) scale(0.92);
+  transition: transform 200ms var(--ux-ease), opacity 160ms var(--ux-ease);
+  z-index: 6;
+}
+.mascot-bubble::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  border-top: 1px solid rgba(108, 76, 241, 0.18);
+  border-right: 1px solid rgba(108, 76, 241, 0.18);
+  transform: translateY(-50%) rotate(45deg);
+}
+.mascot-bubble.is-show {
+  opacity: 1;
+  transform: translate(0, -50%) scale(1);
+}
+
+/* Splash / Welcome screen 3D Bé Ma stage (replaces 2D mascot SVG) */
+.splash-mascot-stage {
+  aspect-ratio: 1.32;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  display: grid;
+  place-items: center;
+}
+.splash-mascot-stage:focus,
+.splash-mascot-stage:active {
+  outline: none;
+  box-shadow: none;
+}
+.splash-mascot-stage.is-kbd-focus:focus-visible {
+  border-radius: 32px;
+  box-shadow: 0 0 0 3px rgba(108, 76, 241, 0.42);
+}
+.splash-mascot-stage.is-dragging { cursor: grabbing; }
+.splash-mascot-stage::before,
+.splash-mascot-stage > svg {
+  display: none !important;
+}
+.splash-mascot-stage.is-fallback::before,
+.splash-mascot-stage.is-fallback > svg {
+  display: block !important;
+}
+.splash-mascot-stage .mascot-bubble {
+  right: auto;
+  left: 50%;
+  top: -8px;
+  transform: translate(-50%, 6px) scale(0.92);
+}
+.splash-mascot-stage .mascot-bubble::after {
+  right: auto;
+  top: auto;
+  left: 50%;
+  bottom: -5px;
+  border-top: 0;
+  border-right: 1px solid rgba(108, 76, 241, 0.18);
+  border-bottom: 1px solid rgba(108, 76, 241, 0.18);
+  transform: translateX(-50%) rotate(45deg);
+}
+.splash-mascot-stage .mascot-bubble.is-show {
+  transform: translate(-50%, -8px) scale(1);
+}
+
+/* Bigger readable splash tagline + crisp ripple title overflow */
+#splash .splash-tagline {
+  font-size: clamp(19px, 2vw, 26px);
+  font-weight: 600;
+  line-height: 1.45;
+}
+#splash .splash-title {
+  --ux-ink: var(--text);
+  overflow: visible;
+}
+#splash .splash-title > span,
+#splash .splash-title .marked {
+  overflow: visible;
+}
+@media (max-width: 700px) {
+  #splash .splash-tagline {
+    font-size: clamp(16px, 4.6vw, 20px);
+  }
+}
+
+/* Shared 3D Bé Ma placement across Vòng quay, Ảnh nhóm & Hội bạn */
+#view-gacha header.hero,
+#view-members header.hero {
+  position: relative;
+}
+@media (min-width: 1024px) {
+  #view-gacha header.hero,
+  #view-members header.hero {
+    padding-right: 268px;
+  }
+  #view-photos .wrap > .hero-mascot-stage {
+    top: -12px;
+    right: 40px;
+    transform: none;
+    width: 224px;
+    height: 164px;
+  }
+  #view-photos .wrap > h1,
+  #view-photos .wrap > .lede {
+    padding-right: 268px;
+  }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  #view-gacha header.hero,
+  #view-members header.hero {
+    padding-right: 192px;
+  }
+  #view-photos .wrap > .hero-mascot-stage {
+    top: 4px;
+    right: 24px;
+    transform: none;
+    width: 164px;
+    height: 126px;
+  }
+  #view-photos .wrap > h1,
+  #view-photos .wrap > .lede {
+    padding-right: 192px;
+  }
+}
+
+/* Burst hearts / sparkles overlay (GPU transform/opacity only) */
+.mascot-burst-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 5;
+}
+.mascot-particle {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+@media (max-width: 1023px) {
+  .hero-mascot-stage {
+    right: 4%;
+    width: 176px;
+    height: 138px;
+  }
+  .mascot-bubble {
+    font-size: 0.74rem;
+    top: 40%;
+    right: calc(100% + 2px);
+  }
+  .hero-mascot-stage.is-fallback > .hero-mascot {
+    width: 142px;
+  }
+}
+@media (max-width: 640px) {
+  .hero-mascot-stage {
+    display: none;
+  }
+}
