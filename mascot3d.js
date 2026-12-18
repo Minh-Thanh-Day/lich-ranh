@@ -24,10 +24,47 @@
     "Điền lịch mau kẻo trôi tuần!",
     "Quay Gacha chọn món đi!",
     "Nhớ ghé tủ ảnh nhóm nha!",
-    "Đừng để dự án mãi là ma!"
+    "Đừng để dự án mãi là ma!",
+    "Bấm hoài coi chừng rớt mũ á!",
+    "Hôm nay ai khao trà sữa đây?",
+    "Chốt kèo lẹ kẻo hết cuối tuần!",
+    "Mũ phù thủy tím đẹp không nè?",
+    "Chấm tim cho ảnh mới đi bạn ơi!",
+    "Ê, đừng quên sinh nhật hội nha!",
+    "Rảnh 1 tiếng cũng đi được á!",
+    "Kéo tui xoay vòng cũng vui lắm!",
+    "Ăn gì khó thì để Gacha lo!",
+    "Lướt sách ảnh xem kỷ niệm đi!",
+    "Đi chơi nhớ chụp nhiều ảnh nha!",
+    "Vibe hôm nay: rủ rê không ngừng!",
+    "Hội lăng lăng mãi đỉnh nha!",
+    "Đợi xíu xem ai trùng lịch nè!"
   ];
-  var quipIdx = 0;
+  var lastQuipIdx = -1;
   var bubbleTimer = 0;
+
+  function pickFresh(list, storageKey) {
+    if (!list || !list.length) return "";
+    if (list.length === 1) return list[0];
+    var prev = "";
+    if (storageKey) {
+      try { prev = window.localStorage.getItem(storageKey) || ""; } catch (_) {}
+    }
+    var pool = list.filter(function (item) { return item !== prev; });
+    if (!pool.length) pool = list;
+    var chosen = pool[Math.floor(Math.random() * pool.length)];
+    if (storageKey) {
+      try { window.localStorage.setItem(storageKey, chosen); } catch (_) {}
+    }
+    return chosen;
+  }
+
+  function nextQuip() {
+    var idx = Math.floor(Math.random() * QUIPS.length);
+    if (QUIPS.length > 1 && idx === lastQuipIdx) idx = (idx + 1) % QUIPS.length;
+    lastQuipIdx = idx;
+    return QUIPS[idx];
+  }
 
   function playPop() {
     try {
@@ -63,43 +100,110 @@
     } catch (_) {}
     return "";
   }
+  function timeGreetingPool(displayName) {
+    var h = new Date().getHours();
+    if (h >= 5 && h < 11) {
+      return [
+        "Chào buổi sáng " + displayName + "! Nạp cà phê lên kèo thôi!",
+        "Sáng tươi nha " + displayName + ", hôm nay có rảnh khum?"
+      ];
+    }
+    if (h >= 11 && h < 14) {
+      return [
+        "Trưa rồi " + displayName + " ơi, ăn gì quay Gacha đi!",
+        "Chào buổi trưa " + displayName + "! Nghỉ tay xem lịch chút nào!"
+      ];
+    }
+    if (h >= 14 && h < 18) {
+      return [
+        "Chiều chill nha " + displayName + "! Tối nay đi đâu không?",
+        displayName + " ơi, làm ly trà sữa rồi điền lịch nào!"
+      ];
+    }
+    if (h >= 18 && h < 23) {
+      return [
+        "Tối vui nha " + displayName + "! Cả hội đang hóng kèo nè!",
+        "Chào buổi tối " + displayName + ", vào xem ảnh mới đi!"
+      ];
+    }
+    return [
+      "Cú đêm " + displayName + " ơi, thức khuya quá nha!",
+      displayName + " điền lịch xong đi ngủ sớm đi nè!"
+    ];
+  }
   function buildPersonalGreeting(name) {
     var clean = String(name || "").trim();
+    if (!clean) {
+      return pickFresh([
+        "Chào mừng đến với hội lăng lăng!",
+        "Hội lăng lăng xin chào, vào thôi nào!",
+        "Mũ tím sẵn sàng, bấm vào trang chính đi!",
+        "Chào bạn nhé! Có kèo mới đang đợi nè!",
+        "Lăng lăng điểm danh nào, vô thôi!"
+      ], "lr-last-splash-greet");
+    }
     var k = normGreetingKey(clean);
+    var generic = [
+      "Chào " + clean + " nha! Lên kèo thôi nào!",
+      "Yay! " + clean + " ghé chơi rồi nè!",
+      "Hello " + clean + ", tuần này rảnh hôm nào?",
+      clean + " tới rồi! Cả hội đang chờ kèo á!",
+      "Mừng " + clean + " về nhà hội lăng lăng!",
+      clean + " ơi, ghé tủ ảnh xem có gì mới chưa?",
+      "Ơ " + clean + " đây rồi! Quay Gacha đi nào!"
+    ];
     var custom = {
       second: [
         "Chào Second nha! Hôm nay đi chơi khum?",
-        "Yay! Second tới rồi nè, lên kèo thôi!"
+        "Yay! Second tới rồi nè, lên kèo thôi!",
+        "Second ơi, tuần này có lịch rảnh chưa?",
+        "Chốt kèo đi Second, cả hội chờ á!",
+        "Bé Ma vẫy tay chào Second nhé!",
+        "Second về tới hội lăng lăng rồi nè!"
       ],
       princess: [
         "Chào công chúa princess nha! Rảnh chưa nè?",
-        "princess ơi, vào điền lịch đi chơi nào!"
+        "princess ơi, vào điền lịch đi chơi nào!",
+        "Hôm nay princess muốn đi đâu nè?",
+        "Bé Ma tung tim chào princess nhé!",
+        "princess ghé rồi! Mở sách ảnh xem đi!",
+        "Mừng princess trở lại hội lăng lăng!"
       ],
       minthành: [
         "Yo MinThành! Hôm nay chốt kèo gì đây?",
-        "Chào MinThành nha! Cả hội đang chờ nè!"
+        "Chào MinThành nha! Cả hội đang chờ nè!",
+        "MinThành ơi, quay Gacha xem ăn gì đi!",
+        "Lên lịch lẹ đi MinThành kẻo trôi tuần!",
+        "Bé Ma chào MinThành nhé! Quẩy thôi!",
+        "MinThành về tới hội lăng lăng rồi!"
       ],
       minthanh: [
         "Yo MinThành! Hôm nay chốt kèo gì đây?",
-        "Chào MinThành nha! Cả hội đang chờ nè!"
+        "Chào MinThành nha! Cả hội đang chờ nè!",
+        "MinThành ơi, quay Gacha xem ăn gì đi!",
+        "Lên lịch lẹ đi MinThành kẻo trôi tuần!",
+        "Bé Ma chào MinThành nhé! Quẩy thôi!",
+        "MinThành về tới hội lăng lăng rồi!"
       ],
       thevinh: [
         "Chào The_vInH nha! Vào chọn lịch đi chơi!",
-        "The_vInH tới rồi! Quay Gacha thử chưa?"
+        "The_vInH tới rồi! Quay Gacha thử chưa?",
+        "Ê The_vInH, tuần này rảnh buổi nào nè?",
+        "The_vInH ơi, vào check tủ ảnh nhóm đi!",
+        "Bé Ma múa mũ tím chào The_vInH!",
+        "Mừng The_vInH về hội lăng lăng!"
       ],
       sonn: [
         "Chào Sonn nha! Rảnh là hú cả hội liền!",
-        "Sonn ơi, tuần này có kèo chưa nè?"
+        "Sonn ơi, tuần này có kèo chưa nè?",
+        "Yo Sonn! Ghé sách ảnh xem kỷ niệm đi!",
+        "Sonn tới rồi, chốt địa điểm thôi!",
+        "Bé Ma chào Sonn nhé! Vui hết nấc!",
+        "Mừng Sonn về lại hội lăng lăng!"
       ]
     };
-    if (custom[k]) {
-      var list = custom[k];
-      return list[Math.floor(Math.random() * list.length)];
-    }
-    if (clean) {
-      return "Chào " + clean + " nha! Lên kèo thôi nào!";
-    }
-    return "Chào mừng đến với hội lăng lăng!";
+    var pool = (custom[k] ? custom[k].concat(generic) : generic).concat(timeGreetingPool(clean));
+    return pickFresh(pool, "lr-last-greet-" + (k || "guest"));
   }
 
   function spawnBurst() {
@@ -160,8 +264,7 @@
     state.calFlipTarget += Math.PI * 2;
     if (typeof updateCalendarTexture === "function") updateCalendarTexture();
     spawnBurst();
-    showBubble(QUIPS[quipIdx % QUIPS.length]);
-    quipIdx++;
+    showBubble(nextQuip());
     wakeLoop();
   }
 
