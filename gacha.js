@@ -77,7 +77,9 @@
   function drawWheel(canvas, items, angle) {
     if (!canvas) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var size = canvas.clientWidth || 320;
+    var host = canvas.parentElement;
+    var measured = (host && host.clientWidth) || canvas.clientWidth || 300;
+    var size = Math.max(180, Math.min(340, Math.round(measured)));
     if (canvas.width !== Math.round(size * dpr) || canvas.height !== Math.round(size * dpr)) {
       canvas.width = Math.round(size * dpr);
       canvas.height = Math.round(size * dpr);
@@ -95,15 +97,17 @@
       ctx.fillStyle = "#ece7ff";
       ctx.fill();
       ctx.fillStyle = "#6c4cf1";
-      ctx.font = '700 15px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.font = '700 ' + Math.round(14 * Math.max(0.86, Math.min(1, size / 320))) + 'px "Be Vietnam Pro", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Thêm lựa chọn để quay!", cx, cy + 44);
+      ctx.fillText("Thêm lựa chọn để quay!", cx, cy + Math.round(size * 0.16), Math.max(120, size - 48));
       return;
     }
 
     var n = items.length;
     var arc = (Math.PI * 2) / n;
+    var scale = Math.max(0.82, Math.min(1, size / 320));
+    var hubReserve = size < 280 ? 36 : 44;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -122,20 +126,21 @@
       ctx.strokeStyle = "rgba(255,255,255,0.9)";
       ctx.stroke();
 
-      /* Nhãn text rõ nét */
+      /* Nhãn text rõ nét, tự co theo kích thước vòng trên điện thoại */
       ctx.save();
       ctx.rotate(start + arc / 2);
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#FFFFFF";
-      var fontSize = n > 10 ? 11.5 : n > 7 ? 13 : 14.5;
+      var baseFont = n > 10 ? 11.5 : n > 7 ? 13 : 14.5;
+      var fontSize = Math.round(baseFont * scale * 10) / 10;
       ctx.font = '700 ' + fontSize + 'px "Be Vietnam Pro", system-ui, sans-serif';
       var label = String(items[i] || "");
-      var maxLen = n > 10 ? 12 : 16;
+      var maxLen = n > 10 ? 12 : size < 290 ? 14 : 16;
       if (label.length > maxLen) label = label.slice(0, maxLen - 1) + "…";
       ctx.shadowColor = "rgba(28,18,66,0.28)";
       ctx.shadowBlur = 3;
-      ctx.fillText(label, r - 14, 0);
+      ctx.fillText(label, r - 20, 0, Math.max(46, r - hubReserve - 8));
       ctx.restore();
     }
     ctx.restore();
