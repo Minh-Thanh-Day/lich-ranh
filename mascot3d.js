@@ -154,52 +154,60 @@
     ];
     var custom = {
       second: [
-        "Chào Second nha! Hôm nay đi chơi khum?",
-        "Yay! Second tới rồi nè, lên kèo thôi!",
-        "Second ơi, tuần này có lịch rảnh chưa?",
-        "Chốt kèo đi Second, cả hội chờ á!",
-        "Bé Ma vẫy tay chào Second nhé!",
-        "Second về tới hội lăng lăng rồi nè!"
+        "Chào " + clean + " nha! Hôm nay đi chơi khum?",
+        "Yay! " + clean + " tới rồi nè, lên kèo thôi!",
+        clean + " ơi, tuần này có lịch rảnh chưa?",
+        "Chốt kèo đi " + clean + ", cả hội chờ á!",
+        "Bé Ma vẫy tay chào " + clean + " nhé!",
+        clean + " về tới hội lăng lăng rồi nè!"
+      ],
+      sheep: [
+        "Chào " + clean + " nha! Hôm nay đi chơi khum?",
+        "Yay! " + clean + " tới rồi nè, lên kèo thôi!",
+        clean + " ơi, tuần này có lịch rảnh chưa?",
+        "Chốt kèo đi " + clean + ", cả hội chờ á!",
+        "Bé Ma vẫy tay chào " + clean + " nhé!",
+        clean + " về tới hội lăng lăng rồi nè!"
       ],
       princess: [
-        "Chào công chúa princess nha! Rảnh chưa nè?",
-        "princess ơi, vào điền lịch đi chơi nào!",
-        "Hôm nay princess muốn đi đâu nè?",
-        "Bé Ma tung tim chào princess nhé!",
-        "princess ghé rồi! Mở sách ảnh xem đi!",
-        "Mừng princess trở lại hội lăng lăng!"
+        "Chào công chúa " + clean + " nha! Rảnh chưa nè?",
+        clean + " ơi, vào điền lịch đi chơi nào!",
+        "Hôm nay " + clean + " muốn đi đâu nè?",
+        "Bé Ma tung tim chào " + clean + " nhé!",
+        clean + " ghé rồi! Mở sách ảnh xem đi!",
+        "Mừng " + clean + " trở lại hội lăng lăng!"
       ],
       minthành: [
-        "Yo MinThành! Hôm nay chốt kèo gì đây?",
-        "Chào MinThành nha! Cả hội đang chờ nè!",
-        "MinThành ơi, quay Gacha xem ăn gì đi!",
-        "Lên lịch lẹ đi MinThành kẻo trôi tuần!",
-        "Bé Ma chào MinThành nhé! Quẩy thôi!",
-        "MinThành về tới hội lăng lăng rồi!"
+        "Yo " + clean + "! Hôm nay chốt kèo gì đây?",
+        "Chào " + clean + " nha! Cả hội đang chờ nè!",
+        clean + " ơi, quay Gacha xem ăn gì đi!",
+        "Lên lịch lẹ đi " + clean + " kẻo trôi tuần!",
+        "Bé Ma chào " + clean + " nhé! Quẩy thôi!",
+        clean + " về tới hội lăng lăng rồi!"
       ],
       minthanh: [
-        "Yo MinThành! Hôm nay chốt kèo gì đây?",
-        "Chào MinThành nha! Cả hội đang chờ nè!",
-        "MinThành ơi, quay Gacha xem ăn gì đi!",
-        "Lên lịch lẹ đi MinThành kẻo trôi tuần!",
-        "Bé Ma chào MinThành nhé! Quẩy thôi!",
-        "MinThành về tới hội lăng lăng rồi!"
+        "Yo " + clean + "! Hôm nay chốt kèo gì đây?",
+        "Chào " + clean + " nha! Cả hội đang chờ nè!",
+        clean + " ơi, quay Gacha xem ăn gì đi!",
+        "Lên lịch lẹ đi " + clean + " kẻo trôi tuần!",
+        "Bé Ma chào " + clean + " nhé! Quẩy thôi!",
+        clean + " về tới hội lăng lăng rồi!"
       ],
       thevinh: [
-        "Chào The_vInH nha! Vào chọn lịch đi chơi!",
-        "The_vInH tới rồi! Quay Gacha thử chưa?",
-        "Ê The_vInH, tuần này rảnh buổi nào nè?",
-        "The_vInH ơi, vào check tủ ảnh nhóm đi!",
-        "Bé Ma múa mũ tím chào The_vInH!",
-        "Mừng The_vInH về hội lăng lăng!"
+        "Chào " + clean + " nha! Vào chọn lịch đi chơi!",
+        clean + " tới rồi! Quay Gacha thử chưa?",
+        "Ê " + clean + ", tuần này rảnh buổi nào nè?",
+        clean + " ơi, vào check tủ ảnh nhóm đi!",
+        "Bé Ma múa mũ tím chào " + clean + "!",
+        "Mừng " + clean + " về hội lăng lăng!"
       ],
       sonn: [
-        "Chào Sonn nha! Rảnh là hú cả hội liền!",
-        "Sonn ơi, tuần này có kèo chưa nè?",
-        "Yo Sonn! Ghé sách ảnh xem kỷ niệm đi!",
-        "Sonn tới rồi, chốt địa điểm thôi!",
-        "Bé Ma chào Sonn nhé! Vui hết nấc!",
-        "Mừng Sonn về lại hội lăng lăng!"
+        "Chào " + clean + " nha! Rảnh là hú cả hội liền!",
+        clean + " ơi, tuần này có kèo chưa nè?",
+        "Yo " + clean + "! Ghé sách ảnh xem kỷ niệm đi!",
+        clean + " tới rồi, chốt địa điểm thôi!",
+        "Bé Ma chào " + clean + " nhé! Vui hết nấc!",
+        "Mừng " + clean + " về lại hội lăng lăng!"
       ]
     };
     var pool = (custom[k] ? custom[k].concat(generic) : generic).concat(timeGreetingPool(clean));
@@ -1452,11 +1460,14 @@
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) wakeLoop();
   });
+  var lastGreetedName = "";
+
   function playWelcomeGreeting(force) {
     if (state.welcomed && !force) return;
     if (!stage.isConnected) return;
     state.welcomed = true;
     var visitor = resolveVisitorName();
+    lastGreetedName = visitor;
     state.vJumpY = 7.2;
     state.happyT = 2.6;
     if (!reducedMq.matches) state.greetSpinTarget += Math.PI * 2;
@@ -1465,6 +1476,40 @@
     setTimeout(function () { if (stage.isConnected) spawnBurst(); }, 340);
     showBubble(buildPersonalGreeting(visitor), 4200);
     wakeLoop();
+  }
+
+  function refreshGreeting(reason) {
+    if (isSplash || !stage.isConnected) return;
+    var b = window.__appBridge;
+    var me = b && typeof b.currentUser === "function" ? b.currentUser() : null;
+    if (!me || !me.name) return;
+    var liveName = me.name;
+    var bubbleShowing = bubbleEl && bubbleEl.classList.contains("is-show");
+    if (reason === "rename" && liveName !== lastGreetedName) {
+      lastGreetedName = liveName;
+      state.vJumpY = 5.6;
+      state.happyT = 1.9;
+      spawnBurst();
+      showBubble("Đã đổi tên thành " + liveName + " nha!", 3600);
+      wakeLoop();
+    } else if (state.welcomed && liveName !== lastGreetedName && bubbleShowing) {
+      lastGreetedName = liveName;
+      showBubble(buildPersonalGreeting(liveName), 4000);
+    }
+  }
+  if (!isSplash) {
+    window.__refreshMascotGreeting = refreshGreeting;
+  }
+
+  function waitForLiveUserThenGreet(triesLeft) {
+    if (!stage.isConnected || document.getElementById("splash")) return;
+    var b = window.__appBridge;
+    var me = b && typeof b.currentUser === "function" ? b.currentUser() : null;
+    if (me || triesLeft <= 0) {
+      playWelcomeGreeting(false);
+      return;
+    }
+    setTimeout(function () { waitForLiveUserThenGreet(triesLeft - 1); }, 100);
   }
 
   function scheduleWelcome() {
@@ -1477,9 +1522,7 @@
       return;
     }
     if (document.getElementById("splash")) return;
-    setTimeout(function () {
-      if (!document.getElementById("splash")) playWelcomeGreeting(false);
-    }, 520);
+    setTimeout(function () { waitForLiveUserThenGreet(18); }, 320);
   }
 
   document.addEventListener("app:viewchange", function () {
@@ -1488,7 +1531,7 @@
   document.addEventListener("app:entered", function () {
     wakeLoop();
     if (!isSplash) {
-      setTimeout(function () { playWelcomeGreeting(false); }, 420);
+      setTimeout(function () { waitForLiveUserThenGreet(18); }, 320);
     }
   });
   if (reducedMq.addEventListener) {

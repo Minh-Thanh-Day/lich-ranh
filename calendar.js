@@ -947,12 +947,37 @@
         justVotedKey = null;
       }
 
+      function syncIdentityToGlobals(forcedPerson) {
+        var me = forcedPerson || currentUserPerson();
+        if (!me) return null;
+        window.calendarUserId = me.id;
+        window.calendarUser = me.name;
+        try {
+          if (window.localStorage.getItem("lr-gate-uid") !== String(me.id)) {
+            window.localStorage.setItem("lr-gate-uid", String(me.id));
+          }
+          if (window.localStorage.getItem("lr-gate-name") !== me.name) {
+            window.localStorage.setItem("lr-gate-name", me.name);
+          }
+          if (forcedPerson && me.dob && /^\d{8}$/.test(String(me.dob).replace(/\D/g, ""))) {
+            var dobStr = String(me.dob).replace(/\D/g, "");
+            if (window.localStorage.getItem("lr-gate-dob") !== dobStr) {
+              window.localStorage.setItem("lr-gate-dob", dobStr);
+            }
+          }
+        } catch (e) {}
+        return me;
+      }
+
       function renderAll() {
+        syncIdentityToGlobals();
         renderBoard();
         renderEvents();
         if (typeof window.renderGacha === "function") window.renderGacha();
         if (typeof window.renderMembers === "function") window.renderMembers();
         if (typeof window.refreshGalleryMetaUI === "function") window.refreshGalleryMetaUI();
+        if (typeof window.__syncAccountUI === "function") window.__syncAccountUI();
+        if (typeof window.__refreshMascotGreeting === "function") window.__refreshMascotGreeting("sync");
       }
 
       /* ---------------- Shared background (nền chung của cả nhóm) ----------------
@@ -1029,6 +1054,7 @@
           (ev.checklist || []).forEach(function (cl) { if (cl && cl.id > maxId) maxId = cl.id; });
         });
         nextId = Math.max(nextId, maxId + 1);
+        syncIdentityToGlobals();
         applyBackground();
         return true;
       }
@@ -1066,7 +1092,12 @@
         retry.hidden = conflict;
       }
 
-      function draftKey() { return 'lr-draft:' + API_BASE + ':' + window.calendarUser; }
+      function draftKey() {
+        var uidKey = window.calendarUserId != null ? ("id:" + window.calendarUserId) : null;
+        var dobKey = null;
+        try { dobKey = window.localStorage.getItem("lr-gate-dob"); } catch (_) {}
+        return 'lr-draft:' + API_BASE + ':' + (dobKey ? ("dob:" + dobKey) : (uidKey || window.calendarUser));
+      }
       function storeDraft() {
         try {
           if (pending) sessionStorage.setItem(draftKey(), JSON.stringify({ version, state }));
@@ -1586,6 +1617,9 @@
             }
           }
           var funFacts = { role: role, favFood: favFood, usuallyFree: usuallyFree };
+          var meBefore = mode !== "add" && person ? currentUserPerson() : null;
+          var isEditingMe = !!(meBefore && person && meBefore.id === person.id);
+          var prevName = person ? person.name : "";
           if (mode === "add") {
             state.people.push({ id: uid(), name: name, avatar: null, dob: dob, nickname: nick, mood: mood, funFacts: funFacts });
           } else {
@@ -1594,8 +1628,12 @@
             person.dob = dob;
             person.mood = mood;
             person.funFacts = funFacts;
+            if (isEditingMe) syncIdentityToGlobals(person);
           }
           closeDialog(); scheduleSave(); renderAll();
+          if (isEditingMe && prevName !== name && typeof window.__refreshMascotGreeting === "function") {
+            window.__refreshMascotGreeting("rename");
+          }
         });
       }
 
@@ -1877,14 +1915,14 @@
         }
         var colorPicker = initColorPicker(document.getElementById("colorPicker"), curColor.solid,
           applyPickedColor,
-          function () { scheduleSave(); renderBoard(); });
+          function () { scheduleSave(); renderAll(); });
         var defColorBtn = document.getElementById("dlg-default-color");
         if (defColorBtn) defColorBtn.addEventListener("click", function () {
           delete person.color;
           colorPicker.setHex(colorFor(person, idx).solid);
           refreshAvatarPreview();
           defColorBtn.style.display = "none";
-          scheduleSave(); renderBoard();
+          scheduleSave(); renderAll();
         });
         document.getElementById("dlg-cancel").addEventListener("click", closeDialog);
         document.getElementById("dlg-rename").addEventListener("click", function () {

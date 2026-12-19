@@ -251,35 +251,9 @@
         var me = b.currentUser();
         return me ? me.id : 0;
       }
-      function authorPillHTML(person, idx) {
-        var b = appBridge();
-        var col = b ? b.colorFor(person, idx) : { solid: "#6c4cf1" };
-        var av = person.avatar
-          ? '<img class="p4-author-av" src="' + esc(person.avatar) + '" alt="" />'
-          : '<span class="p4-author-av" style="background:' + col.solid + '">' + esc((person.name || "?").trim().charAt(0).toUpperCase()) + '</span>';
-        return '<span class="p4-author-chip">' + av + '<span>' + esc(person.name) + '</span></span>';
-      }
       function refreshGalleryMetaUI() {
         var b = appBridge();
         var people = b ? (b.getPeople() || []) : [];
-        /* Hiển thị tự động tài khoản người đang đăng nhập khi tải ảnh lên */
-        var upAuthorRow = document.getElementById("p4UpAuthor");
-        if (upAuthorRow) {
-          var me = b ? b.currentUser() : null;
-          if (me) {
-            var meIdx = people.indexOf(me);
-            upAuthorRow.innerHTML =
-              '<span class="p4-tag-label">Đăng bởi:</span>' +
-              authorPillHTML(me, meIdx >= 0 ? meIdx : 0) +
-              '<span class="p4-author-note">Mặc định gắn tên tài khoản của bạn</span>';
-          } else if (window.calendarUser) {
-            upAuthorRow.innerHTML =
-              '<span class="p4-tag-label">Đăng bởi:</span>' +
-              '<span class="p4-author-chip"><span>' + esc(window.calendarUser) + '</span></span>';
-          } else {
-            upAuthorRow.innerHTML = '<span class="p4-tag-label">Đăng nhập để tự động gắn tên khi tải ảnh lên</span>';
-          }
-        }
         /* Filter dropdown members */
         var mSel = document.getElementById("p4MemberFilter");
         if (mSel) {
@@ -1102,10 +1076,9 @@
           return;
         }
         if (tooBig.length) toast("Video \u201c" + tooBig.join("\u201d, \u201c") + "\u201d nặng quá 25MB nên bỏ qua.", "err");
-        var capInput = document.getElementById("p4UpCaption");
         var myIdNow = currentUid();
         var metaSnapshot = pendingUploadMeta || {
-          caption: capInput ? capInput.value.trim() : "",
+          caption: "",
           uploadedBy: myIdNow || null,
           memberTags: myIdNow ? [myIdNow] : [],
           fromOtherAlbum: false
@@ -1137,7 +1110,6 @@
           uploading = false;
           pickBtn.disabled = false;
           uploadFinish(okCount === list.length);
-          if (capInput) capInput.value = "";
           if (okCount === list.length) toast("Đã tải lên " + okCount + " file vào Drive của nhóm.", "ok");
           else if (okCount > 0) toast("Tải được " + okCount + "/" + list.length + " file. Mấy file còn lại thử lại nhé.", "err");
           else toast("Chưa tải lên được. Kiểm tra mạng rồi thử lại nhé.", "err");

@@ -122,7 +122,7 @@
           savedId = window.localStorage.getItem("lr-gate-uid");
           if (savedKey && GATE_DOBS[savedKey]) {
             unlocked = true;
-            savedName = GATE_DOBS[savedKey];
+            if (!savedName) savedName = GATE_DOBS[savedKey];
           } else if (savedKey && /^\d{8}$/.test(savedKey) && savedName) {
             unlocked = true;
           }
@@ -177,14 +177,34 @@
            nhớ id để các lần render sau gắn thẻ "Bạn" theo id. */
         function installAccount(gateName) {
           function norm(s) { return String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); }
-          var myKey = norm(gateName), myId = window.calendarUserId != null ? String(window.calendarUserId) : null, built = false;
+          var myKey = norm(gateName);
+          var myId = window.calendarUserId != null ? String(window.calendarUserId) : null;
+          var host = null, built = false, lastAvSig = "", lastNameText = "";
+
+          function currentPersonObj() {
+            var b = window.__appBridge;
+            if (b && typeof b.currentUser === "function") {
+              var p = b.currentUser();
+              if (p) {
+                myId = String(p.id);
+                return p;
+              }
+            }
+            return null;
+          }
           function myRow() {
+            var p = currentPersonObj();
+            var idToFind = p ? String(p.id) : myId;
             var btn = null;
-            if (myId != null) btn = document.querySelector('.avatar-btn[data-id="' + myId + '"]');
+            if (idToFind != null) btn = document.querySelector('.avatar-btn[data-id="' + idToFind + '"]');
             if (!btn) {
+              var liveKey = norm(window.calendarUser || gateName) || myKey;
               var names = document.querySelectorAll(".person-name");
               for (var i = 0; i < names.length; i++) {
-                if (norm(names[i].textContent) === myKey) {
+                var clone = names[i].cloneNode(true);
+                var oldBadge = clone.querySelector(".gate-me-badge");
+                if (oldBadge) oldBadge.remove();
+                if (norm(clone.textContent) === liveKey) {
                   var rowEl = names[i].closest(".person-row");
                   btn = rowEl ? rowEl.querySelector(".avatar-btn") : null;
                   if (btn) myId = btn.getAttribute("data-id");
@@ -195,11 +215,28 @@
             return btn ? btn.closest(".person-row") : null;
           }
           function tagBoard() {
-            if (myId == null && !myRow()) return;
-            /* Gắn cho MỌI bản của hàng mình: bảng có cả bản desktop (bảng
-               ngang) lẫn bản mobile (khối dọc) cùng trong DOM. */
-            var btns = document.querySelectorAll('.avatar-btn[data-id="' + myId + '"]');
-            btns.forEach(function (btn) {
+            var p = currentPersonObj();
+            var idToTag = p ? String(p.id) : myId;
+            if (idToTag == null) {
+              var r0 = myRow();
+              if (r0) {
+                var b0 = r0.querySelector(".avatar-btn[data-id]");
+                if (b0) idToTag = b0.getAttribute("data-id");
+              }
+            }
+            /* Xoá badge/highlight cũ nếu id thay đổi hoặc render lại */
+            document.querySelectorAll(".gate-me-badge").forEach(function (bd) {
+              var row = bd.closest(".person-row");
+              var ab = row && row.querySelector(".avatar-btn[data-id]");
+              if (!idToTag || !ab || ab.getAttribute("data-id") !== idToTag) bd.remove();
+            });
+            document.querySelectorAll(".gate-me-row").forEach(function (el) {
+              var ab = el.querySelector(".avatar-btn[data-id]");
+              if (!idToTag || !ab || ab.getAttribute("data-id") !== idToTag) el.classList.remove("gate-me-row");
+            });
+            if (idToTag == null) return;
+            /* Gắn cho MỌI bản của hàng mình (desktop + mobile cùng trong DOM) */
+            document.querySelectorAll('.avatar-btn[data-id="' + idToTag + '"]').forEach(function (btn) {
               var r = btn.closest(".person-row");
               if (!r) return;
               var nameEl = r.querySelector(".person-name");
@@ -213,22 +250,93 @@
               var pb = r.closest(".person-block"); if (pb) pb.classList.add("gate-me-row");
             });
           }
-          function build() {
-            if (built) return;
-            var r = myRow();
-            if (!r && !document.querySelector(".person-name")) return;
-            built = true;
-            var personName = gateName, avImg = null, avInit = null;
-            if (r) {
-              var nm = r.querySelector(".person-name");
-              if (nm) personName = nm.textContent.trim();
-              var av = r.querySelector(".avatar-btn .avatar");
-              if (av) {
-                if (av.tagName === "IMG") avImg = av.getAttribute("src");
-                else avInit = { text: av.textContent, bg: av.style.backgroundColor || "" };
+          function avatarSig(avImg, initText, initBg) {
+            if (avImg) return "img:" + avImg.length + ":" + avImg.slice(0, 32) + ":" + avImg.slice(-24);
+            return "init:" + (initText || "") + ":" + (initBg || "");
+          }
+          function syncAccountDOM() {
+            if (!host) return;
+            var p = currentPersonObj();
+            var b = window.__appBridge;
+            var personName = window.calendarUser || gateName;
+            var avImg = null, avInit = null;
+
+            if (p) {
+              personName = p.name || personName;
+              window.calendarUser = personName;
+              window.calendarUserId = p.id;
+              try {
+                if (window.localStorage.getItem("lr-gate-name") !== personName) {
+                  window.localStorage.setItem("lr-gate-name", personName);
+                }
+                if (window.localStorage.getItem("lr-gate-uid") !== String(p.id)) {
+                  window.localStorage.setItem("lr-gate-uid", String(p.id));
+                }
+              } catch (e) {}
+              if (p.avatar) {
+                avImg = p.avatar;
+              } else {
+                var people = b && typeof b.getPeople === "function" ? (b.getPeople() || []) : [];
+                var pIdx = people.indexOf(p);
+                var col = b && typeof b.colorFor === "function" ? b.colorFor(p, pIdx >= 0 ? pIdx : 0) : { solid: "#6c4cf1" };
+                avInit = { text: (personName || "?").trim().charAt(0).toUpperCase(), bg: col.solid };
+              }
+            } else {
+              var r = myRow();
+              if (r) {
+                var nm = r.querySelector(".person-name");
+                if (nm) {
+                  var nmClone = nm.cloneNode(true);
+                  var bdRm = nmClone.querySelector(".gate-me-badge");
+                  if (bdRm) bdRm.remove();
+                  personName = nmClone.textContent.trim() || personName;
+                }
+                var av = r.querySelector(".avatar-btn .avatar");
+                if (av) {
+                  if (av.tagName === "IMG") avImg = av.getAttribute("src");
+                  else avInit = { text: av.textContent, bg: av.style.backgroundColor || "" };
+                }
+              } else {
+                avInit = { text: (personName || "?").trim().charAt(0).toUpperCase(), bg: "" };
               }
             }
-            var host = document.createElement("div");
+
+            if (personName !== lastNameText) {
+              lastNameText = personName;
+              var hdB = host.querySelector(".u408-hd b");
+              if (hdB) hdB.textContent = personName;
+            }
+            var sig = avatarSig(avImg, avInit && avInit.text, avInit && avInit.bg);
+            if (sig !== lastAvSig) {
+              lastAvSig = sig;
+              var avBtn = host.querySelector(".u408-av");
+              if (avBtn) {
+                avBtn.innerHTML = "";
+                if (avImg) {
+                  var im = document.createElement("img");
+                  im.src = avImg; im.alt = personName;
+                  avBtn.appendChild(im);
+                } else {
+                  var sp = document.createElement("span");
+                  sp.textContent = (avInit && avInit.text) || "?";
+                  sp.style.display = "grid";
+                  sp.style.placeItems = "center";
+                  sp.style.width = "100%";
+                  sp.style.height = "100%";
+                  if (avInit && avInit.bg) sp.style.background = avInit.bg;
+                  avBtn.appendChild(sp);
+                }
+              }
+            }
+            tagBoard();
+          }
+          function build() {
+            if (built) { syncAccountDOM(); return; }
+            var p = currentPersonObj();
+            var r = p ? null : myRow();
+            if (!p && !r && !document.querySelector(".person-name")) return;
+            built = true;
+            host = document.createElement("div");
             host.className = "gate-acct";
             host.innerHTML =
               '<div class="ux u408"><div class="u408-w">' +
@@ -241,21 +349,8 @@
               '<div class="u408-hr" role="separator" style="--i:3"></div>' +
               '<button type="button" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:4" data-act="logout"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7"/><path d="M11.5 12.5 15 9l-3.5-3.5M15 9H7.5"/></svg><span>Đăng xuất</span></button>' +
               "</div></div></div>";
-            host.querySelector(".u408-hd b").textContent = personName;
-            var avBtn = host.querySelector(".u408-av");
-            if (avImg) {
-              var im = document.createElement("img");
-              im.src = avImg; im.alt = "";
-              avBtn.appendChild(im);
-            } else if (avInit) {
-              var sp = document.createElement("span");
-              sp.textContent = avInit.text;
-              if (avInit.bg) { sp.style.background = avInit.bg; sp.style.display = "grid"; sp.style.placeItems = "center"; sp.style.width = "100%"; sp.style.height = "100%"; }
-              avBtn.appendChild(sp);
-            } else {
-              avBtn.textContent = personName.charAt(0).toUpperCase() || "?";
-            }
             document.body.appendChild(host);
+            syncAccountDOM();
             /* Hành vi menu: port nguyên từ Lucian #408 */
             var root = host.querySelector(".u408");
             var av = root.querySelector(".u408-av"), m = root.querySelector(".u408-m"), w = root.querySelector(".u408-w");
@@ -298,17 +393,20 @@
                 var act = it.getAttribute("data-act");
                 if (act === "mine") {
                   setTimeout(function () {
-                    var rr = myRow();
-                    if (!rr) return;
-                    var cands = [rr.closest(".person-block"), rr.closest("tr"), rr];
-                    var target = null;
-                    for (var i = 0; i < cands.length; i++) {
-                      if (cands[i] && cands[i].getClientRects().length) { target = cands[i]; break; }
-                    }
-                    target = target || rr;
-                    try { target.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
-                    rr.classList.remove("gate-me-pulse"); void rr.offsetWidth; rr.classList.add("gate-me-pulse");
-                  }, 60);
+                    if (typeof window.switchAppView === "function") window.switchAppView("lich", true);
+                    setTimeout(function () {
+                      var rr = myRow();
+                      if (!rr) return;
+                      var cands = [rr.closest(".person-block"), rr.closest("tr"), rr];
+                      var target = null;
+                      for (var i = 0; i < cands.length; i++) {
+                        if (cands[i] && cands[i].getClientRects().length) { target = cands[i]; break; }
+                      }
+                      target = target || rr;
+                      try { target.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                      rr.classList.remove("gate-me-pulse"); void rr.offsetWidth; rr.classList.add("gate-me-pulse");
+                    }, 60);
+                  }, 10);
                 } else if (act === "switch") {
                   try {
                     window.localStorage.removeItem("lr-gate-dob");
@@ -331,18 +429,22 @@
             });
             function syncView() { host.style.display = window.location.hash === "#anh-nhom" ? "none" : ""; }
             window.addEventListener("hashchange", syncView);
+            document.addEventListener("app:viewchange", function () { syncView(); syncAccountDOM(); });
             syncView();
-            tagBoard();
             var app = document.getElementById("app");
             if (app && window.MutationObserver) {
               var pending = false;
               new MutationObserver(function () {
                 if (pending) return;
                 pending = true;
-                setTimeout(function () { pending = false; tagBoard(); }, 120);
+                setTimeout(function () { pending = false; syncAccountDOM(); }, 80);
               }).observe(app, { childList: true, subtree: true });
             }
           }
+          window.__syncAccountUI = function () {
+            if (!built) build();
+            else syncAccountDOM();
+          };
           var tries = 0;
           var timer = setInterval(function () {
             tries++;
@@ -540,69 +642,74 @@
               }, rm ? 300 : 700);
               return;
             }
-            var name = GATE_DOBS[key];
-            if (name) {
+            /* Ưu tiên tra trực tiếp KV mới nhất để luôn lấy đúng tên hiện tại và id thật kể cả khi đã đổi tên */
+            var reqFetch = typeof realFetch === "function" ? realFetch : null;
+            var legacyName = GATE_DOBS[key] || null;
+            function finishMatch(userName, userId) {
               row.classList.add("is-merge");
-              hint.textContent = "Chào " + name + "! Đang mở lịch cho bạn…";
+              hint.textContent = "Chào " + userName + "! Đang mở lịch cho bạn…";
               hint.classList.add("is-ok");
               try {
                 window.localStorage.setItem("lr-gate-dob", key);
-                window.localStorage.setItem("lr-gate-name", name);
+                window.localStorage.setItem("lr-gate-name", userName);
+                if (userId != null) window.localStorage.setItem("lr-gate-uid", String(userId));
+                else window.localStorage.removeItem("lr-gate-uid");
                 window.sessionStorage.setItem("splash-seen", "1");
               } catch (e) {}
+              if (userId != null) window.calendarUserId = Number(userId);
               backButton.disabled = true;
-              later(function () { enterReal(name); }, rm ? 150 : 880);
-            } else {
-              /* Kiểm tra thành viên mới được thêm trên web (lưu person.dob trên KV) */
-              var reqFetch = typeof realFetch === "function" ? realFetch : null;
-              if (!reqFetch) {
+              later(function () { enterReal(userName); }, rm ? 150 : 880);
+            }
+            if (!reqFetch) {
+              if (legacyName) finishMatch(legacyName, null);
+              else {
                 hint.textContent = "Ngày sinh chưa khớp với thành viên nào. Bạn thử lại nhé.";
                 hint.classList.remove("is-ok");
                 shakeErr();
                 later(function () { vals = ["", "", "", "", "", "", "", ""]; render(); row.classList.remove("is-err"); busy = false; cur(0); }, rm ? 300 : 700);
-                return;
               }
-              row.classList.add("is-busy");
-              reqFetch(GATE_API + "/api/state", { cache: "no-store" })
-                .then(function (res) { return res.ok ? res.json() : null; })
-                .then(function (data) {
-                  var people = data && data.state && Array.isArray(data.state.people) ? data.state.people : [];
-                  for (var pi = 0; pi < people.length; pi++) {
-                    var pd = String(people[pi].dob || "").replace(/\D/g, "");
-                    if (pd && pd === key) return people[pi];
-                  }
-                  return null;
-                })
-                .catch(function () { return null; })
-                .then(function (matched) {
-                  row.classList.remove("is-busy");
-                  if (matched) {
-                    row.classList.add("is-merge");
-                    hint.textContent = "Chào " + matched.name + "! Đang mở lịch cho bạn…";
-                    hint.classList.add("is-ok");
-                    try {
-                      window.localStorage.setItem("lr-gate-dob", key);
-                      window.localStorage.setItem("lr-gate-name", matched.name);
-                      window.localStorage.setItem("lr-gate-uid", String(matched.id));
-                      window.sessionStorage.setItem("splash-seen", "1");
-                    } catch (e) {}
-                    window.calendarUserId = Number(matched.id);
-                    backButton.disabled = true;
-                    later(function () { enterReal(matched.name); }, rm ? 150 : 880);
-                  } else {
-                    hint.textContent = "Ngày sinh chưa khớp với thành viên nào. Bạn thử lại nhé.";
-                    hint.classList.remove("is-ok");
-                    shakeErr();
-                    later(function () {
-                      vals = ["", "", "", "", "", "", "", ""];
-                      render();
-                      row.classList.remove("is-err");
-                      busy = false;
-                      cur(0);
-                    }, rm ? 300 : 700);
-                  }
-                });
+              return;
             }
+            row.classList.add("is-busy");
+            reqFetch(GATE_API + "/api/state", { cache: "no-store" })
+              .then(function (res) { return res.ok ? res.json() : null; })
+              .then(function (data) {
+                var people = data && data.state && Array.isArray(data.state.people) ? data.state.people : [];
+                var pi, pd;
+                for (pi = 0; pi < people.length; pi++) {
+                  pd = String(people[pi].dob || "").replace(/\D/g, "");
+                  if (pd && pd === key) return people[pi];
+                }
+                if (legacyName) {
+                  var ln = String(legacyName).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+                  for (pi = 0; pi < people.length; pi++) {
+                    if (String(people[pi].name || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") === ln) {
+                      return people[pi];
+                    }
+                  }
+                }
+                return null;
+              })
+              .catch(function () { return null; })
+              .then(function (matched) {
+                row.classList.remove("is-busy");
+                if (matched) {
+                  finishMatch(matched.name, matched.id);
+                } else if (legacyName) {
+                  finishMatch(legacyName, null);
+                } else {
+                  hint.textContent = "Ngày sinh chưa khớp với thành viên nào. Bạn thử lại nhé.";
+                  hint.classList.remove("is-ok");
+                  shakeErr();
+                  later(function () {
+                    vals = ["", "", "", "", "", "", "", ""];
+                    render();
+                    row.classList.remove("is-err");
+                    busy = false;
+                    cur(0);
+                  }, rm ? 300 : 700);
+                }
+              });
           }, rm ? 50 : 420);
         }
         ins.forEach(function (d, i) {
@@ -911,14 +1018,6 @@
           <p class="u432-live" id="u432Live" role="status"></p>
         </div>
         <p class="dz-note">Ảnh sẽ nằm trong thư mục Drive “Ảnh nhóm Lăng nhăng”. Chọn một lúc nhiều ảnh cũng được.</p>
-        <div class="p4-up-extras" id="p4UpExtras">
-          <div class="p4-up-row">
-            <input type="text" class="p4-up-cap" id="p4UpCaption" enterkeyhint="done" placeholder="Caption ngắn (không bắt buộc)…" maxlength="80" />
-          </div>
-          <div class="p4-up-row p4-up-author-row" id="p4UpAuthor">
-            <span class="p4-tag-label">Tự động gắn tên tài khoản khi tải ảnh lên</span>
-          </div>
-        </div>
       </section>
 
       <div class="gallery-head">

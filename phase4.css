@@ -348,36 +348,7 @@ body:not(.entered) #view-members { visibility: hidden; }
   font-size: 0.9rem;
 }
 
-/* ---- #view-photos Upload Extras (Caption, Category, Member Tags) ---- */
-.p4-up-extras {
-  margin: 0.875rem auto 0;
-  max-width: 560px;
-  padding: 0.75rem 0.875rem;
-  border-radius: 18px;
-  background: rgba(255,255,255,0.58);
-  border: 1px solid rgba(255,255,255,0.82);
-  display: grid;
-  gap: 0.6rem;
-}
-.p4-up-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.p4-up-cap {
-  flex: 1 1 200px;
-  min-width: 0;
-  min-height: 40px;
-  padding: 0.4rem 0.8rem;
-  border-radius: 12px;
-  border: 1.5px solid #dfd8f6;
-  background: #fff;
-  font-size: 16px;
-  color: var(--text);
-  outline: none;
-}
-.p4-up-cap:focus { border-color: var(--accent); }
+/* ---- Upload Extras & Shared Pill Styles ---- */
 .p4-pill-opt {
   min-height: 36px;
   padding: 0.25rem 0.75rem;
@@ -393,38 +364,6 @@ body:not(.entered) #view-members { visibility: hidden; }
 .p4-pill-opt.is-on {
   background: var(--accent);
   color: #fff;
-}
-.p4-up-author-row {
-  gap: 0.45rem;
-}
-.p4-author-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.22rem 0.65rem 0.22rem 0.28rem;
-  border-radius: 9999px;
-  background: rgba(236,231,255,0.88);
-  color: var(--text);
-  border: 1px solid rgba(108,76,241,0.2);
-  font-family: var(--font-display);
-  font-size: 0.86rem;
-  font-weight: 700;
-}
-.p4-author-av {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  object-fit: cover;
-  display: grid;
-  place-items: center;
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: #fff;
-  flex: none;
-}
-.p4-author-note {
-  font-size: 0.76rem;
-  color: var(--dim);
 }
 .p4-lb-author {
   display: inline-flex;
