@@ -1,0 +1,81 @@
+/* Tinh chỉnh PWA & cảm giác app gốc trên điện thoại (iOS Safari / Android Chrome) */
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+/* Dùng 100dvh để tránh nhảy layout khi thanh địa chỉ / bàn phím bật */
+#view-photos {
+  min-height: 100dvh;
+}
+
+/* Phản hồi chạm tức thì & không bôi đen nhầm chữ trên nút bấm */
+a,
+button,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button,
+[role="button"],
+.dock-item,
+.vt-btn,
+.p2-wk-btn,
+.p2-tool-btn,
+.p2-brush,
+.p3-tab,
+.p4-chip,
+.p4-album-btn,
+.u408-av,
+.u408-it,
+.sb-arrow,
+.sb-film button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Chặn iOS Safari tự phóng to màn hình khi bấm vào ô nhập liệu */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Giữ thao tác cuộn nằm gọn trong modal/sheet/menu */
+.dialog,
+.p4-album-sheet,
+.p4-album-backdrop,
+.calpick,
+.u045-sheet,
+.u408-m {
+  overscroll-behavior: contain;
+}
+
+/* Chế độ app đã cài ra màn hình chính (standalone) */
+@media (display-mode: standalone) {
+  .welcome-bar,
+  .hero .badge,
+  .gate-dob-cap {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .splash {
+    min-height: 100dvh;
+  }
+}
+
+/* Mục cài app trong menu tài khoản (chỉ hiện khi trình duyệt hỗ trợ beforeinstallprompt) */
+.u408-it[data-act="install"][hidden] {
+  display: none;
+}

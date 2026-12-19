@@ -2,9 +2,17 @@
 <html lang="vi">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#eeeaff" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eeeaff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#eeeaff" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Lịch rảnh" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='4' width='28' height='26' rx='8' fill='%236b4bf4'/%3E%3Cpath d='M10 3v5M22 3v5M10 17q6 10 12 0' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>Lịch rảnh công khai</title>
     <link rel="stylesheet" href="./app.css" />
@@ -12,6 +20,7 @@
     <link rel="stylesheet" href="./phase3.css" />
     <link rel="stylesheet" href="./phase4.css" />
     <link rel="stylesheet" href="./mascot3d.css" />
+    <link rel="stylesheet" href="./pwa.css" />
   </head>
   <body class="bg-loading">
     <!-- Hình vẽ dùng chung cho màn chào và lịch. -->
@@ -346,21 +355,28 @@
               '<div class="u408-hd" style="--i:0"><b></b><span>Tài khoản của bạn</span></div>' +
               '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:1" data-act="mine"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="4" width="13" height="12" rx="2"/><path d="M2.5 8h13M6 2.5v3M12 2.5v3"/></svg><span>Điền lịch của tôi</span></button>' +
               '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:2" data-act="switch"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="7" cy="6" r="2.6"/><path d="M2.5 15.5c.5-2.8 2.2-4.2 4.5-4.2 1 0 1.9.3 2.6.8M12.6 4.6a2.6 2.6 0 1 1 0 5.2M13.9 11.7c1 .5 1.6 1.6 1.9 3.8"/></svg><span>Đổi tài khoản</span></button>' +
-              '<div class="u408-hr" role="separator" style="--i:3"></div>' +
-              '<button type="button" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:4" data-act="logout"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7"/><path d="M11.5 12.5 15 9l-3.5-3.5M15 9H7.5"/></svg><span>Đăng xuất</span></button>' +
+              '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:3" data-act="install" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5v8.5M5.8 7.8 9 11l3.2-3.2M3 13.5v1A1.5 1.5 0 0 0 4.5 16h9a1.5 1.5 0 0 0 1.5-1.5v-1"/></svg><span>Cài về máy</span></button>' +
+              '<div class="u408-hr" role="separator" style="--i:4"></div>' +
+              '<button type="button" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:5" data-act="logout"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7"/><path d="M11.5 12.5 15 9l-3.5-3.5M15 9H7.5"/></svg><span>Đăng xuất</span></button>' +
               "</div></div></div>";
             document.body.appendChild(host);
+            if (window.__hasPwaInstall && window.__hasPwaInstall()) {
+              var instBtn = host.querySelector('.u408-it[data-act="install"]');
+              if (instBtn) instBtn.hidden = false;
+            }
             syncAccountDOM();
             /* Hành vi menu: port nguyên từ Lucian #408 */
             var root = host.querySelector(".u408");
             var av = root.querySelector(".u408-av"), m = root.querySelector(".u408-m"), w = root.querySelector(".u408-w");
             var its = [].slice.call(root.querySelectorAll(".u408-it"));
+            function visIts() { return its.filter(function (el) { return !el.hidden; }); }
             var uid = "u408" + Math.random().toString(36).slice(2, 7);
             m.id = uid; av.setAttribute("aria-controls", uid);
             function isOpen() { return root.classList.contains("is-open"); }
             function open(focusAt) {
+              var vis = visIts();
               root.classList.add("is-open"); av.setAttribute("aria-expanded", "true");
-              if (focusAt != null) its[(focusAt + its.length) % its.length].focus({ preventScroll: true });
+              if (focusAt != null && vis.length) vis[(focusAt + vis.length) % vis.length].focus({ preventScroll: true });
             }
             function close(back) {
               if (!isOpen()) return;
@@ -373,11 +389,13 @@
               else if (e.key === "Escape" && isOpen()) { e.stopPropagation(); close(); }
             });
             m.addEventListener("keydown", function (e) {
-              var i = its.indexOf(document.activeElement);
-              if (e.key === "ArrowDown") { e.preventDefault(); its[(i + 1) % its.length].focus(); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
-              else if (e.key === "Home") { e.preventDefault(); its[0].focus(); }
-              else if (e.key === "End") { e.preventDefault(); its[its.length - 1].focus(); }
+              var vis = visIts();
+              if (!vis.length) return;
+              var i = vis.indexOf(document.activeElement);
+              if (e.key === "ArrowDown") { e.preventDefault(); vis[(i + 1) % vis.length].focus(); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); vis[(i - 1 + vis.length) % vis.length].focus(); }
+              else if (e.key === "Home") { e.preventDefault(); vis[0].focus(); }
+              else if (e.key === "End") { e.preventDefault(); vis[vis.length - 1].focus(); }
               else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
               else if (e.key === "Tab") close();
             });
@@ -407,6 +425,8 @@
                       rr.classList.remove("gate-me-pulse"); void rr.offsetWidth; rr.classList.add("gate-me-pulse");
                     }, 60);
                   }, 10);
+                } else if (act === "install") {
+                  if (window.__triggerPwaInstall) window.__triggerPwaInstall();
                 } else if (act === "switch") {
                   try {
                     window.localStorage.removeItem("lr-gate-dob");
@@ -1149,5 +1169,46 @@
     <script defer src="./photo-title.js"></script>
 <script defer src="./dock.js"></script>
     <script defer src="./navigation.js"></script>
+    <script>
+      /* Đăng ký Service Worker & bắt sự kiện cài app (Android Chrome / Desktop) */
+      (function () {
+        var deferredPrompt = null;
+        function syncInstallBtn() {
+          var btn = document.querySelector('.u408-it[data-act="install"]');
+          if (btn) btn.hidden = !deferredPrompt;
+        }
+        window.addEventListener("beforeinstallprompt", function (e) {
+          e.preventDefault();
+          deferredPrompt = e;
+          syncInstallBtn();
+        });
+        window.addEventListener("appinstalled", function () {
+          deferredPrompt = null;
+          syncInstallBtn();
+        });
+        window.__triggerPwaInstall = function () {
+          if (!deferredPrompt) return;
+          var p = deferredPrompt;
+          deferredPrompt = null;
+          syncInstallBtn();
+          try {
+            p.prompt();
+            if (p.userChoice && typeof p.userChoice.then === "function") {
+              p.userChoice.catch(function () {});
+            }
+          } catch (e) {}
+        };
+        window.__hasPwaInstall = function () { return !!deferredPrompt; };
+
+        if ("serviceWorker" in navigator) {
+          var okHost = location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost";
+          if (okHost) {
+            window.addEventListener("load", function () {
+              navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(function () {});
+            });
+          }
+        }
+      })();
+    </script>
   </body>
 </html>

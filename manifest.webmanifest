@@ -1,0 +1,60 @@
+{
+  "id": "./",
+  "name": "Lằng nhằng không lăng nhăng",
+  "short_name": "Lịch rảnh",
+  "description": "Lịch rảnh, vòng quay Gacha và album kỷ niệm của hội Lăng nhăng",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#eeeaff",
+  "theme_color": "#eeeaff",
+  "lang": "vi",
+  "categories": ["lifestyle", "social", "productivity"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Lịch rảnh",
+      "short_name": "Lịch rảnh",
+      "url": "./#lich-ranh",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Vòng quay Gacha",
+      "short_name": "Vòng quay",
+      "url": "./#vong-quay",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ảnh nhóm",
+      "short_name": "Ảnh nhóm",
+      "url": "./#anh-nhom",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Hội bạn",
+      "short_name": "Hội bạn",
+      "url": "./#hoi-ban",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
