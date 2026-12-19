@@ -8,12 +8,9 @@
 
   var PUSH_API = window.__PUSH_API || "https://lich-ranh-push.launemten.workers.dev";
   var VAPID_PUBLIC_KEY = "BK4rrTrTwlra4lnMHybO2vvHs5pPIVQzk2PWZ8hlpTPy5G6bZiJVL9KcqrUNYINadqZ7HK-OTM3M06bJayn7mk0";
-  var ASK_LATER_KEY = "lr-push-ask-later-until";
-  var ASK_COOLDOWN_MS = 24 * 3600 * 1000;
   var lastSyncedSig = "";
   var modalEl = null;
-  var autoPromptChecked = false;
-  var isAutoMode = false;
+  var askedNative = false;
 
   function isSupported() {
     return (
@@ -138,45 +135,49 @@
     }
   }
 
-  function isAppUnlockedAndEntered() {
+  function isUnlocked() {
     try {
-      if (!document.body || !document.body.classList.contains("entered")) return false;
-      if (document.getElementById("gate")) return false;
-      if (document.body.classList.contains("gate-locked")) return false;
-      var lb = document.getElementById("lightbox");
-      if (lb && !lb.hidden) return false;
-      return true;
+      return !document.getElementById("gate") && !document.body.classList.contains("gate-locked");
     } catch (e) {
       return false;
     }
   }
 
-  function shouldAutoPrompt() {
-    if (autoPromptChecked || !isSupported()) return false;
-    if (Notification.permission !== "default") return false;
-    if (!isAppUnlockedAndEntered()) return false;
+  function requestNativePermissionDirect() {
+    if (askedNative || !isSupported() || Notification.permission !== "default") return;
+    if (!isUnlocked()) return;
+    askedNative = true;
     try {
-      var until = Number(window.localStorage.getItem(ASK_LATER_KEY) || "0");
-      if (until && Date.now() < until) return false;
-    } catch (e) {}
-    return true;
-  }
-
-  function dismissForLater() {
-    try { window.localStorage.setItem(ASK_LATER_KEY, String(Date.now() + ASK_COOLDOWN_MS)); } catch (e) {}
-    closeModal();
-  }
-
-  async function maybeAutoPrompt() {
-    if (!shouldAutoPrompt()) return;
-    autoPromptChecked = true;
-    var sub = await getSubscription();
-    if (sub) {
-      updateMenuDot(true);
-      return;
+      var p = Notification.requestPermission();
+      if (p && typeof p.then === "function") {
+        p.then(function (perm) {
+          if (perm === "granted") {
+            refreshIdentitySync();
+          } else if (perm === "default") {
+            askedNative = false;
+          }
+        }).catch(function () {
+          askedNative = false;
+        });
+      }
+    } catch (e) {
+      askedNative = false;
     }
-    if (!isAppUnlockedAndEntered()) { autoPromptChecked = false; return; }
-    openPushDialog(true);
+  }
+
+  function bindFirstGestureAsk() {
+    function onFirstTap() {
+      if (!isSupported() || Notification.permission !== "default") {
+        document.removeEventListener("click", onFirstTap, true);
+        return;
+      }
+      if (!isUnlocked()) return;
+      requestNativePermissionDirect();
+      if (Notification.permission !== "default") {
+        document.removeEventListener("click", onFirstTap, true);
+      }
+    }
+    document.addEventListener("click", onFirstTap, true);
   }
 
   async function enablePush() {
@@ -263,27 +264,16 @@
         '<div class="pwa-push-actions">' +
           '<button type="button" class="cta-btn press pwa-push-main" id="pwaPushToggle">Bật nhắc lịch</button>' +
           '<button type="button" class="pwa-push-sec" id="pwaPushTest" hidden>Gửi thông báo thử</button>' +
-          '<button type="button" class="pwa-push-later" id="pwaPushLater" hidden>Để sau</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(modalEl);
 
     modalEl.addEventListener("click", function (e) {
-      if (e.target === modalEl) {
-        if (isAutoMode) dismissForLater();
-        else closeModal();
-      }
+      if (e.target === modalEl) closeModal();
     });
-    modalEl.querySelector(".pwa-push-x").addEventListener("click", function () {
-      if (isAutoMode) dismissForLater();
-      else closeModal();
-    });
-    modalEl.querySelector("#pwaPushLater").addEventListener("click", dismissForLater);
+    modalEl.querySelector(".pwa-push-x").addEventListener("click", closeModal);
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && modalEl && !modalEl.hidden) {
-        if (isAutoMode) dismissForLater();
-        else closeModal();
-      }
+      if (e.key === "Escape" && modalEl && !modalEl.hidden) closeModal();
     });
 
     modalEl.querySelector("#pwaPushToggle").addEventListener("click", async function () {
@@ -299,8 +289,6 @@
           msg.textContent = "Đã tắt thông báo nhắc lịch trên máy này.";
         } else {
           await enablePush();
-          try { window.localStorage.removeItem(ASK_LATER_KEY); } catch (e) {}
-          isAutoMode = false;
           msg.textContent = "Đã bật! Tối Chủ nhật 20:00 Bé Ma sẽ nhắc nếu bạn chưa điền lịch.";
           msg.classList.add("is-ok");
         }
@@ -347,7 +335,6 @@
     var st = el.querySelector("#pwaPushStatus");
     var toggle = el.querySelector("#pwaPushToggle");
     var testBtn = el.querySelector("#pwaPushTest");
-    var laterBtn = el.querySelector("#pwaPushLater");
 
     if (!isSupported()) {
       if (isIosDevice() && !isStandalone()) {
@@ -359,7 +346,6 @@
       }
       toggle.hidden = true;
       testBtn.hidden = true;
-      if (laterBtn) laterBtn.hidden = true;
       return;
     }
 
@@ -371,7 +357,6 @@
       toggle.textContent = "Thử bật lại";
       toggle.classList.remove("is-off");
       testBtn.hidden = true;
-      if (laterBtn) laterBtn.hidden = true;
       updateMenuDot(false);
       return;
     }
@@ -383,21 +368,18 @@
       toggle.textContent = "Tắt thông báo";
       toggle.classList.add("is-off");
       testBtn.hidden = false;
-      if (laterBtn) laterBtn.hidden = true;
       updateMenuDot(true);
     } else {
-      st.textContent = isAutoMode ? "Chỉ cần bấm 1 lần rồi chọn Cho phép" : "Đang tắt trên thiết bị này";
-      st.className = isAutoMode ? "pwa-push-status is-on" : "pwa-push-status";
-      toggle.textContent = isAutoMode ? "Cho phép thông báo ngay" : "Bật nhắc CN 20:00";
+      st.textContent = "Đang tắt trên thiết bị này";
+      st.className = "pwa-push-status";
+      toggle.textContent = "Bật nhắc CN 20:00";
       toggle.classList.remove("is-off");
       testBtn.hidden = true;
-      if (laterBtn) laterBtn.hidden = !isAutoMode;
       updateMenuDot(false);
     }
   }
 
-  function openPushDialog(auto) {
-    isAutoMode = !!auto;
+  function openPushDialog() {
     var el = buildModal();
     var msg = el.querySelector("#pwaPushMsg");
     if (msg) { msg.textContent = ""; msg.className = "pwa-push-msg"; }
@@ -405,34 +387,18 @@
     renderModalState();
   }
 
-  window.__openPushDialog = function () { openPushDialog(false); };
+  window.__openPushDialog = openPushDialog;
   window.__refreshPushSync = refreshIdentitySync;
 
-  function scheduleAutoCheck() {
-    setTimeout(function () {
-      refreshIdentitySync();
-      maybeAutoPrompt();
-    }, 1200);
-  }
+  bindFirstGestureAsk();
 
   window.addEventListener("load", function () {
-    scheduleAutoCheck();
-    if (document.body && window.MutationObserver) {
-      var obs = new MutationObserver(function () {
-        if (document.body.classList.contains("entered")) {
-          scheduleAutoCheck();
-          if (autoPromptChecked || (isSupported() && Notification.permission !== "default")) {
-            obs.disconnect();
-          }
-        }
-      });
-      obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    }
-  });
-  document.addEventListener("app:viewchange", function () {
     setTimeout(function () {
       refreshIdentitySync();
-      maybeAutoPrompt();
-    }, 500);
+      requestNativePermissionDirect();
+    }, 600);
+  });
+  document.addEventListener("app:viewchange", function () {
+    setTimeout(refreshIdentitySync, 300);
   });
 })();
