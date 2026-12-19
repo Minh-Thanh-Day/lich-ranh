@@ -1,15 +1,16 @@
 /* Service Worker nhẹ cho PWA Lịch rảnh — ưu tiên dữ liệu luôn mới */
-const CACHE_NAME = "lich-ranh-pwa-v2";
+const CACHE_NAME = "lich-ranh-pwa-v3";
 
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./app.css",
   "./phase2.css",
-  "./phase3.css?v=2",
+  "./phase3.css?v=3",
   "./phase4.css",
   "./mascot3d.css",
-  "./pwa.css",
+  "./pwa.css?v=2",
+  "./push.js?v=1",
   "./mascot3d.js",
   "./gacha.js?v=2",
   "./members.js",
@@ -119,4 +120,41 @@ self.addEventListener("fetch", (event) => {
         .catch(() => caches.match(req))
     );
   }
+});
+
+/* Nhận Web Push hằng tuần (tối Chủ nhật 20:00) */
+self.addEventListener("push", (event) => {
+  let data = {};
+  if (event.data) {
+    try { data = event.data.json(); } catch { data = { body: event.data.text() }; }
+  }
+  const title = data.title || "Điền lịch tuần sau thôi!";
+  const options = {
+    body: data.body || "Tối Chủ nhật rồi! Vào chọn ngày rảnh tuần tới để cả hội chốt kèo nha.",
+    icon: "./icon-192.png",
+    badge: "./icon-192.png",
+    tag: data.tag || "lich-ranh-weekly",
+    renotify: true,
+    data: { url: data.url || "./#lich-ranh" }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "./#lich-ranh";
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((winList) => {
+      for (const client of winList) {
+        if ("focus" in client) {
+          client.focus();
+          if (targetUrl.includes("#") && "navigate" in client) {
+            return client.navigate(targetUrl).catch(() => client);
+          }
+          return client;
+        }
+      }
+      return clients.openWindow(targetUrl);
+    })
+  );
 });

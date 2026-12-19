@@ -79,3 +79,142 @@ button,
 .u408-it[data-act="install"][hidden] {
   display: none;
 }
+
+/* Chấm trạng thái nhắc lịch trên menu tài khoản */
+.u408-push-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(124, 114, 160, 0.35);
+  flex: none;
+}
+.u408-push-dot.is-on {
+  background: #1fa36b;
+  box-shadow: 0 0 0 3px rgba(31, 163, 107, 0.2);
+}
+
+/* Modal bật/tắt thông báo nhắc lịch Chủ nhật 20:00 */
+.pwa-push-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(43, 35, 80, 0.32);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  overscroll-behavior: contain;
+}
+.pwa-push-backdrop[hidden] { display: none; }
+.pwa-push-card {
+  position: relative;
+  width: min(360px, 100%);
+  padding: 22px 20px 20px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 24px 60px -16px rgba(43, 35, 80, 0.35), inset 0 1px 0 #fff;
+  text-align: center;
+  color: var(--text, #2b2350);
+  box-sizing: border-box;
+}
+.pwa-push-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(236, 231, 255, 0.72);
+  color: var(--text, #2b2350);
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pwa-push-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background: rgba(236, 231, 255, 0.9);
+  color: var(--accent, #6c4cf1);
+  font-family: var(--font-display, inherit);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.pwa-push-title {
+  margin: 12px 0 6px;
+  font-family: var(--font-display, inherit);
+  font-size: 1.32rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.pwa-push-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--dim, #6e6491);
+}
+.pwa-push-status {
+  margin: 14px auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background: rgba(236, 231, 255, 0.55);
+  color: var(--dim, #6e6491);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.pwa-push-status.is-on { background: rgba(217, 245, 231, 0.95); color: #167a50; }
+.pwa-push-status.is-warn { background: rgba(255, 243, 207, 0.95); color: #8c6200; }
+.pwa-push-status.is-err { background: rgba(255, 228, 224, 0.95); color: #b42318; }
+.pwa-push-msg {
+  margin-top: 10px;
+  min-height: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--dim, #6e6491);
+}
+.pwa-push-msg.is-ok { color: #167a50; font-weight: 600; }
+.pwa-push-msg.is-err { color: #b42318; font-weight: 600; }
+.pwa-push-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pwa-push-main {
+  width: 100%;
+  min-height: 46px;
+  font-size: 0.98rem;
+}
+.pwa-push-main.is-off {
+  background: rgba(236, 231, 255, 0.92);
+  color: var(--text, #2b2350);
+  box-shadow: none;
+}
+.pwa-push-sec {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(108, 76, 241, 0.25);
+  background: #fff;
+  color: var(--accent, #6c4cf1);
+  font-family: var(--font-display, inherit);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pwa-push-sec[hidden],
+.pwa-push-main[hidden] { display: none; }
+.pwa-push-main:disabled,
+.pwa-push-sec:disabled { opacity: 0.6; cursor: not-allowed; }

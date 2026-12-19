@@ -744,9 +744,11 @@ body:not(.entered) #view-gacha { visibility: hidden; }
   }
   .p3-res-btn {
     flex: 1 1 0;
-    min-width: 120px;
+    min-width: 0;
     min-height: 40px;
-    padding: 0.42rem 0.85rem;
+    padding: 0.42rem 0.65rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
   }
   .p3-items-panel {
     padding: 0.9rem;

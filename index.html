@@ -17,10 +17,10 @@
     <title>Lịch rảnh công khai</title>
     <link rel="stylesheet" href="./app.css" />
     <link rel="stylesheet" href="./phase2.css" />
-    <link rel="stylesheet" href="./phase3.css?v=2" />
+    <link rel="stylesheet" href="./phase3.css?v=3" />
     <link rel="stylesheet" href="./phase4.css" />
     <link rel="stylesheet" href="./mascot3d.css" />
-    <link rel="stylesheet" href="./pwa.css" />
+    <link rel="stylesheet" href="./pwa.css?v=2" />
   </head>
   <body class="bg-loading">
     <!-- Hình vẽ dùng chung cho màn chào và lịch. -->
@@ -355,9 +355,10 @@
               '<div class="u408-hd" style="--i:0"><b></b><span>Tài khoản của bạn</span></div>' +
               '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:1" data-act="mine"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="4" width="13" height="12" rx="2"/><path d="M2.5 8h13M6 2.5v3M12 2.5v3"/></svg><span>Điền lịch của tôi</span></button>' +
               '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:2" data-act="switch"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="7" cy="6" r="2.6"/><path d="M2.5 15.5c.5-2.8 2.2-4.2 4.5-4.2 1 0 1.9.3 2.6.8M12.6 4.6a2.6 2.6 0 1 1 0 5.2M13.9 11.7c1 .5 1.6 1.6 1.9 3.8"/></svg><span>Đổi tài khoản</span></button>' +
-              '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:3" data-act="install" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5v8.5M5.8 7.8 9 11l3.2-3.2M3 13.5v1A1.5 1.5 0 0 0 4.5 16h9a1.5 1.5 0 0 0 1.5-1.5v-1"/></svg><span>Cài về máy</span></button>' +
-              '<div class="u408-hr" role="separator" style="--i:4"></div>' +
-              '<button type="button" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:5" data-act="logout"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7"/><path d="M11.5 12.5 15 9l-3.5-3.5M15 9H7.5"/></svg><span>Đăng xuất</span></button>' +
+              '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:3" data-act="push"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 12.5h9l-1-2V7.5a3.5 3.5 0 0 0-7 0v3l-1 2Z"/><path d="M7.5 14.5a1.5 1.5 0 0 0 3 0"/></svg><span>Nhắc lịch CN 20h</span></button>' +
+              '<button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:4" data-act="install" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5v8.5M5.8 7.8 9 11l3.2-3.2M3 13.5v1A1.5 1.5 0 0 0 4.5 16h9a1.5 1.5 0 0 0 1.5-1.5v-1"/></svg><span>Cài về máy</span></button>' +
+              '<div class="u408-hr" role="separator" style="--i:5"></div>' +
+              '<button type="button" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:6" data-act="logout"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7"/><path d="M11.5 12.5 15 9l-3.5-3.5M15 9H7.5"/></svg><span>Đăng xuất</span></button>' +
               "</div></div></div>";
             document.body.appendChild(host);
             if (window.__hasPwaInstall && window.__hasPwaInstall()) {
@@ -425,6 +426,8 @@
                       rr.classList.remove("gate-me-pulse"); void rr.offsetWidth; rr.classList.add("gate-me-pulse");
                     }, 60);
                   }, 10);
+                } else if (act === "push") {
+                  if (window.__openPushDialog) window.__openPushDialog();
                 } else if (act === "install") {
                   if (window.__triggerPwaInstall) window.__triggerPwaInstall();
                 } else if (act === "switch") {
@@ -1169,6 +1172,7 @@
     <script defer src="./photo-title.js"></script>
 <script defer src="./dock.js"></script>
     <script defer src="./navigation.js"></script>
+    <script defer src="./push.js?v=1"></script>
     <script>
       /* Đăng ký Service Worker & bắt sự kiện cài app (Android Chrome / Desktop) */
       (function () {
