@@ -258,7 +258,7 @@
     greetSpinTarget: 0,
     welcomed: false,
     blink: 1, nextBlink: 2.8, blinkPhase: -1,
-    calMode: 0, /* 0 = check & heart grid, 1 = today's live date */
+    calMode: 1, /* 1 = today's live date (default), 0 = check & heart grid */
     calFlip: 0,
     calFlipTarget: 0
   };
@@ -994,18 +994,18 @@
       c.lineTo(318, 304);
       c.stroke();
     } else {
-      /* Live today's date mode when clicked! */
+      /* Live today's date mode (default; click toggles to grid) */
       var dayNum = String(now.getDate());
       var weekdays = ["CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY"];
       c.fillStyle = "#6c4cf1";
-      c.font = "800 202px 'Baloo 2', 'Be Vietnam Pro', sans-serif";
+      c.font = "800 212px 'Baloo 2', 'Be Vietnam Pro', sans-serif";
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.fillText(dayNum, 256, 272);
+      c.fillText(dayNum, 256, 266);
 
-      c.fillStyle = "#ff6887";
-      c.font = "800 44px 'Baloo 2', 'Be Vietnam Pro', sans-serif";
-      c.fillText(weekdays[now.getDay()] + " · RẢNH!", 256, 396);
+      c.fillStyle = "#f24d73";
+      c.font = "800 52px 'Baloo 2', 'Be Vietnam Pro', sans-serif";
+      c.fillText(weekdays[now.getDay()] + " · RẢNH!", 256, 394, 456);
     }
 
     gl.bindTexture(gl.TEXTURE_2D, calTex);

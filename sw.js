@@ -1,5 +1,5 @@
 /* Service Worker nhẹ cho PWA Lịch rảnh — ưu tiên dữ liệu luôn mới */
-const CACHE_NAME = "lich-ranh-pwa-v5";
+const CACHE_NAME = "lich-ranh-pwa-v6";
 
 const SHELL_ASSETS = [
   "./",
@@ -11,7 +11,7 @@ const SHELL_ASSETS = [
   "./mascot3d.css",
   "./pwa.css?v=3",
   "./push.js?v=3",
-  "./mascot3d.js",
+  "./mascot3d.js?v=2",
   "./gacha.js?v=2",
   "./members.js",
   "./calendar.js",
