@@ -215,6 +215,17 @@ button,
   cursor: pointer;
 }
 .pwa-push-sec[hidden],
-.pwa-push-main[hidden] { display: none; }
+.pwa-push-main[hidden],
+.pwa-push-later[hidden] { display: none; }
+.pwa-push-later {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--dim, #6e6491);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
 .pwa-push-main:disabled,
 .pwa-push-sec:disabled { opacity: 0.6; cursor: not-allowed; }

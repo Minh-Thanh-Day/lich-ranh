@@ -1,5 +1,5 @@
 /* Service Worker nhẹ cho PWA Lịch rảnh — ưu tiên dữ liệu luôn mới */
-const CACHE_NAME = "lich-ranh-pwa-v3";
+const CACHE_NAME = "lich-ranh-pwa-v4";
 
 const SHELL_ASSETS = [
   "./",
@@ -9,8 +9,8 @@ const SHELL_ASSETS = [
   "./phase3.css?v=3",
   "./phase4.css",
   "./mascot3d.css",
-  "./pwa.css?v=2",
-  "./push.js?v=1",
+  "./pwa.css?v=3",
+  "./push.js?v=2",
   "./mascot3d.js",
   "./gacha.js?v=2",
   "./members.js",
@@ -135,6 +135,9 @@ self.addEventListener("push", (event) => {
     badge: "./icon-192.png",
     tag: data.tag || "lich-ranh-weekly",
     renotify: true,
+    silent: false,
+    vibrate: [200, 100, 200, 100, 200],
+    timestamp: Date.now(),
     data: { url: data.url || "./#lich-ranh" }
   };
   event.waitUntil(self.registration.showNotification(title, options));

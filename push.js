@@ -8,8 +8,12 @@
 
   var PUSH_API = window.__PUSH_API || "https://lich-ranh-push.launemten.workers.dev";
   var VAPID_PUBLIC_KEY = "BK4rrTrTwlra4lnMHybO2vvHs5pPIVQzk2PWZ8hlpTPy5G6bZiJVL9KcqrUNYINadqZ7HK-OTM3M06bJayn7mk0";
+  var ASK_LATER_KEY = "lr-push-ask-later-until";
+  var ASK_COOLDOWN_MS = 24 * 3600 * 1000;
   var lastSyncedSig = "";
   var modalEl = null;
+  var autoPromptChecked = false;
+  var isAutoMode = false;
 
   function isSupported() {
     return (
@@ -112,7 +116,18 @@
       updateMenuDot(false);
       return;
     }
-    var sub = await getSubscription();
+    var reg = await getRegistration();
+    var sub = reg && reg.pushManager ? await reg.pushManager.getSubscription().catch(function () { return null; }) : null;
+    if (!sub && reg && reg.pushManager) {
+      try {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: b64uToUint8(VAPID_PUBLIC_KEY)
+        });
+      } catch (e) {
+        sub = null;
+      }
+    }
     updateMenuDot(!!sub);
     if (!sub) return;
     var id = currentIdentity();
@@ -121,6 +136,47 @@
     if (sig !== lastSyncedSig && (id.userId || id.userName)) {
       syncSubscriptionToServer(sub).catch(function () {});
     }
+  }
+
+  function isAppUnlockedAndEntered() {
+    try {
+      if (!document.body || !document.body.classList.contains("entered")) return false;
+      if (document.getElementById("gate")) return false;
+      if (document.body.classList.contains("gate-locked")) return false;
+      var lb = document.getElementById("lightbox");
+      if (lb && !lb.hidden) return false;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function shouldAutoPrompt() {
+    if (autoPromptChecked || !isSupported()) return false;
+    if (Notification.permission !== "default") return false;
+    if (!isAppUnlockedAndEntered()) return false;
+    try {
+      var until = Number(window.localStorage.getItem(ASK_LATER_KEY) || "0");
+      if (until && Date.now() < until) return false;
+    } catch (e) {}
+    return true;
+  }
+
+  function dismissForLater() {
+    try { window.localStorage.setItem(ASK_LATER_KEY, String(Date.now() + ASK_COOLDOWN_MS)); } catch (e) {}
+    closeModal();
+  }
+
+  async function maybeAutoPrompt() {
+    if (!shouldAutoPrompt()) return;
+    autoPromptChecked = true;
+    var sub = await getSubscription();
+    if (sub) {
+      updateMenuDot(true);
+      return;
+    }
+    if (!isAppUnlockedAndEntered()) { autoPromptChecked = false; return; }
+    openPushDialog(true);
   }
 
   async function enablePush() {
@@ -207,16 +263,27 @@
         '<div class="pwa-push-actions">' +
           '<button type="button" class="cta-btn press pwa-push-main" id="pwaPushToggle">Bật nhắc lịch</button>' +
           '<button type="button" class="pwa-push-sec" id="pwaPushTest" hidden>Gửi thông báo thử</button>' +
+          '<button type="button" class="pwa-push-later" id="pwaPushLater" hidden>Để sau</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(modalEl);
 
     modalEl.addEventListener("click", function (e) {
-      if (e.target === modalEl) closeModal();
+      if (e.target === modalEl) {
+        if (isAutoMode) dismissForLater();
+        else closeModal();
+      }
     });
-    modalEl.querySelector(".pwa-push-x").addEventListener("click", closeModal);
+    modalEl.querySelector(".pwa-push-x").addEventListener("click", function () {
+      if (isAutoMode) dismissForLater();
+      else closeModal();
+    });
+    modalEl.querySelector("#pwaPushLater").addEventListener("click", dismissForLater);
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && modalEl && !modalEl.hidden) closeModal();
+      if (e.key === "Escape" && modalEl && !modalEl.hidden) {
+        if (isAutoMode) dismissForLater();
+        else closeModal();
+      }
     });
 
     modalEl.querySelector("#pwaPushToggle").addEventListener("click", async function () {
@@ -232,6 +299,8 @@
           msg.textContent = "Đã tắt thông báo nhắc lịch trên máy này.";
         } else {
           await enablePush();
+          try { window.localStorage.removeItem(ASK_LATER_KEY); } catch (e) {}
+          isAutoMode = false;
           msg.textContent = "Đã bật! Tối Chủ nhật 20:00 Bé Ma sẽ nhắc nếu bạn chưa điền lịch.";
           msg.classList.add("is-ok");
         }
@@ -278,6 +347,7 @@
     var st = el.querySelector("#pwaPushStatus");
     var toggle = el.querySelector("#pwaPushToggle");
     var testBtn = el.querySelector("#pwaPushTest");
+    var laterBtn = el.querySelector("#pwaPushLater");
 
     if (!isSupported()) {
       if (isIosDevice() && !isStandalone()) {
@@ -289,6 +359,7 @@
       }
       toggle.hidden = true;
       testBtn.hidden = true;
+      if (laterBtn) laterBtn.hidden = true;
       return;
     }
 
@@ -298,7 +369,9 @@
       st.textContent = "Bạn đã chặn quyền thông báo trên máy này";
       st.className = "pwa-push-status is-err";
       toggle.textContent = "Thử bật lại";
+      toggle.classList.remove("is-off");
       testBtn.hidden = true;
+      if (laterBtn) laterBtn.hidden = true;
       updateMenuDot(false);
       return;
     }
@@ -310,18 +383,21 @@
       toggle.textContent = "Tắt thông báo";
       toggle.classList.add("is-off");
       testBtn.hidden = false;
+      if (laterBtn) laterBtn.hidden = true;
       updateMenuDot(true);
     } else {
-      st.textContent = "Đang tắt trên thiết bị này";
-      st.className = "pwa-push-status";
-      toggle.textContent = "Bật nhắc CN 20:00";
+      st.textContent = isAutoMode ? "Chỉ cần bấm 1 lần rồi chọn Cho phép" : "Đang tắt trên thiết bị này";
+      st.className = isAutoMode ? "pwa-push-status is-on" : "pwa-push-status";
+      toggle.textContent = isAutoMode ? "Cho phép thông báo ngay" : "Bật nhắc CN 20:00";
       toggle.classList.remove("is-off");
       testBtn.hidden = true;
+      if (laterBtn) laterBtn.hidden = !isAutoMode;
       updateMenuDot(false);
     }
   }
 
-  function openPushDialog() {
+  function openPushDialog(auto) {
+    isAutoMode = !!auto;
     var el = buildModal();
     var msg = el.querySelector("#pwaPushMsg");
     if (msg) { msg.textContent = ""; msg.className = "pwa-push-msg"; }
@@ -329,13 +405,34 @@
     renderModalState();
   }
 
-  window.__openPushDialog = openPushDialog;
+  window.__openPushDialog = function () { openPushDialog(false); };
   window.__refreshPushSync = refreshIdentitySync;
 
+  function scheduleAutoCheck() {
+    setTimeout(function () {
+      refreshIdentitySync();
+      maybeAutoPrompt();
+    }, 1200);
+  }
+
   window.addEventListener("load", function () {
-    setTimeout(refreshIdentitySync, 1800);
+    scheduleAutoCheck();
+    if (document.body && window.MutationObserver) {
+      var obs = new MutationObserver(function () {
+        if (document.body.classList.contains("entered")) {
+          scheduleAutoCheck();
+          if (autoPromptChecked || (isSupported() && Notification.permission !== "default")) {
+            obs.disconnect();
+          }
+        }
+      });
+      obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    }
   });
   document.addEventListener("app:viewchange", function () {
-    setTimeout(refreshIdentitySync, 300);
+    setTimeout(function () {
+      refreshIdentitySync();
+      maybeAutoPrompt();
+    }, 500);
   });
 })();
