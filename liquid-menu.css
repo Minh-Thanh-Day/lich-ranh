@@ -1,0 +1,103 @@
+body:not(.entered) .site-footer {
+  visibility: hidden;
+}
+
+.site-footer {
+  position: relative;
+  z-index: 1;
+  max-width: 72rem;
+  margin: 0.5rem auto 0;
+  padding: 1.25rem 1.5rem 2.5rem;
+  text-align: center;
+}
+
+@media (min-width: 1024px) and (min-height: 481px) {
+  .site-footer {
+    width: calc(100% - 156px);
+    max-width: 1260px;
+    padding-inline: 12px;
+  }
+}
+
+.site-footer-inner {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 1.15rem;
+  padding: 0.7rem 1.35rem;
+  border-radius: 9999px;
+  background: #fffdff;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 8px 24px -10px rgba(43, 35, 80, 0.16);
+}
+
+.site-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 1rem;
+}
+
+.site-footer-nav a {
+  color: var(--text, #2b2350);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(108, 76, 241, 0.35);
+  text-underline-offset: 3px;
+  padding: 0.2rem 0.25rem;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-footer-nav a:hover {
+    color: var(--accent, #6c4cf1);
+    text-decoration-color: var(--accent, #6c4cf1);
+  }
+}
+
+.site-footer-nav a[aria-current="page"] {
+  color: var(--accent, #6c4cf1);
+  font-weight: 700;
+  text-decoration-color: var(--accent, #6c4cf1);
+}
+
+.site-footer-sep {
+  color: rgba(43, 35, 80, 0.28);
+  user-select: none;
+}
+
+@media (max-width: 1023px), (max-height: 480px) {
+  #sideDock,
+  #sideDock.is-open {
+    width: min(calc(100% - 12px), 500px);
+    padding: 6px 4px;
+    gap: 1px;
+  }
+
+  #sideDock .dock-item .dock-label {
+    font-size: clamp(8.2px, 2.22vw, 10.6px);
+    letter-spacing: -0.028em;
+    padding-inline: 0;
+    white-space: nowrap;
+  }
+
+  main,
+  #view-photos .wrap,
+  .p3-gacha-page,
+  .p4-members-page {
+    padding-bottom: 1.5rem;
+  }
+
+  .site-footer {
+    padding: 0.5rem max(14px, env(safe-area-inset-left)) calc(96px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-right));
+  }
+
+  .site-footer-inner {
+    border-radius: 22px;
+    padding: 0.75rem 1rem;
+  }
+}
+

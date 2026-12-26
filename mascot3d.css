@@ -242,3 +242,37 @@
     display: none;
   }
 }
+
+#heroMascotStage {
+  display:grid;
+  position:fixed;
+  top:calc(env(safe-area-inset-top, 0px) - min(3.4vh, 36px));
+  right:36px;
+  width:clamp(180px,29.25vh,309px);
+  pointer-events:none;
+  height:auto;
+  aspect-ratio:1.34;
+  transform:none;
+  z-index:31;
+}
+#heroMascotStage::after {
+  content:"";
+  position:absolute;
+  inset:23% 23% 25%;
+  border-radius:45%;
+  pointer-events:auto;
+  touch-action:none;
+}
+#heroMascotStage .hero-mascot-canvas {position:absolute;inset:0}
+#heroMascotStage.is-fallback > svg {width:100%}
+body:not(.entered) #heroMascotStage {visibility:hidden}
+#heroMascotStage .mascot-bubble {max-width:min(290px,calc(100vw - 285px));top:46%}
+@media(max-width:767px),(max-height:550px){
+  #heroMascotStage {
+    width:min(187.5px,46.5vw,25.5vh);
+    right:36px;
+    top:calc(env(safe-area-inset-top,0px) - min(24px,6vw,3.25vh));
+  }
+  #heroMascotStage .mascot-bubble {max-width:calc(100vw - 196px);top:60%;font-size:11px}
+}
+

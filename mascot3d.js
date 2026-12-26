@@ -324,13 +324,15 @@
     stage.classList.remove("is-kbd-focus");
   });
   window.addEventListener("pointermove", function (e) {
-    if (reducedMq.matches || state.dragging) return;
-    var r = stage.getBoundingClientRect();
+    if (!stage.isConnected || reducedMq.matches || state.dragging || e.pointerType === "touch") return;
+    var r = !isSplash && cornerRect || stage.getBoundingClientRect();
     if (!r.width) return;
     var cx = r.left + r.width * 0.36; /* Bé Ma's head center */
     var cy = r.top + r.height * 0.44;
-    state.cursorX = Math.max(-1, Math.min(1, (e.clientX - cx) / 280));
-    state.cursorY = Math.max(-1, Math.min(1, (e.clientY - cy) / 240));
+    var dx = e.clientX - cx, dy = e.clientY - cy;
+    var distance = Math.max(130, Math.hypot(dx, dy));
+    state.cursorX = dx / distance;
+    state.cursorY = dy / distance;
     wakeLoop();
   }, { passive: true });
 
@@ -1096,9 +1098,11 @@
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
+  var cornerRect;
   function resize() {
     var r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
+    if (!isSplash) cornerRect = r;
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     var w = Math.max(1, Math.round(r.width * dpr));
     var h = Math.max(1, Math.round(r.height * dpr));
@@ -1116,7 +1120,7 @@
   var vis = true, raf = 0, lastTime = 0, clock = 0;
 
   function renderFrame(t) {
-    resize();
+    if (isSplash || !cornerRect) resize();
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -1374,8 +1378,16 @@
       return;
     }
     /* When splash screen is open, only animate splash 3D Bé Ma to save GPU */
-    if (!isSplash && document.getElementById("splash")) return;
+    if (!isSplash && document.getElementById("splash")) {
+      if (document.body.classList.contains("entered")) raf = requestAnimationFrame(step);
+      return;
+    }
     if (!vis || document.hidden) return;
+    // Keep the small companion responsive without drawing it at monitor refresh rate.
+    if (!isSplash && !state.dragging && now-lastTime < (window.bookInMotion ? 48 : 30)) {
+      raf = requestAnimationFrame(step);
+      return;
+    }
     if (!lastTime) lastTime = now;
     var dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
@@ -1545,31 +1557,5 @@
   }
 
   mountMascot3D(document.getElementById("splashMascotStage"));
-  var sharedHeroStage = document.getElementById("heroMascotStage");
-  mountMascot3D(sharedHeroStage);
-
-  /* Di chuyển duy nhất 1 Bé Ma 3D WebGL sang header của tab đang mở (chỉ 1 WebGL context!) */
-  function syncHeroMascotMount(view) {
-    if (!sharedHeroStage) return;
-    var v = view;
-    if (!v) {
-      if (document.body.classList.contains("gacha-view")) v = "gacha";
-      else if (document.body.classList.contains("ph-view")) v = "photos";
-      else if (document.body.classList.contains("members-view")) v = "members";
-      else v = "lich";
-    }
-    var target = null;
-    if (v === "gacha") target = document.querySelector("#view-gacha header.hero");
-    else if (v === "photos") target = document.querySelector("#view-photos .wrap");
-    else if (v === "members") target = document.querySelector("#view-members header.hero");
-    else target = document.querySelector("main > header.hero");
-    if (target && sharedHeroStage.parentNode !== target) {
-      target.insertBefore(sharedHeroStage, target.firstChild);
-    }
-  }
-  syncHeroMascotMount();
-  document.addEventListener("app:viewchange", function (e) {
-    syncHeroMascotMount(e && e.detail ? e.detail.view : null);
-  });
-  window.addEventListener("hashchange", function () { setTimeout(syncHeroMascotMount, 30); });
+  mountMascot3D(document.getElementById("heroMascotStage"));
 })();

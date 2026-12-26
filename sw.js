@@ -1,5 +1,5 @@
 /* Service Worker nhẹ cho PWA Lịch rảnh — ưu tiên dữ liệu luôn mới */
-const CACHE_NAME = "lich-ranh-pwa-v6";
+const CACHE_NAME = "lich-ranh-pwa-v27";
 
 const SHELL_ASSETS = [
   "./",
@@ -8,17 +8,24 @@ const SHELL_ASSETS = [
   "./phase2.css",
   "./phase3.css?v=3",
   "./phase4.css",
-  "./mascot3d.css",
+  "./mascot3d.css?v=8",
   "./pwa.css?v=3",
+  "./scrolly3d.css?v=11",
+  "./vendor/gsap/gsap.min.js",
+  "./vendor/gsap/ScrollTrigger.min.js",
+  "./vendor/gsap/ScrollToPlugin.min.js",
+  "./liquid-menu.css?v=6",
+  "./liquid-menu.js?v=6",
+  "./scrolly3d.bundle.js?v=18",
   "./push.js?v=3",
-  "./mascot3d.js?v=2",
+  "./mascot3d.js?v=6",
   "./gacha.js?v=2",
   "./members.js",
-  "./calendar.js",
-  "./gallery.js",
-  "./book.js",
+  "./calendar.js?v=7",
+  "./gallery.js?v=8",
+  "./book.js?v=8",
   "./dock.js",
-  "./navigation.js",
+  "./navigation.js?v=5",
   "./photo-title.js",
   "./click.mp3",
   "./manifest.webmanifest",

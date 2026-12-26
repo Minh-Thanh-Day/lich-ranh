@@ -113,7 +113,7 @@
       function showState(html) {
         stateArea.innerHTML = html || "";
         /* Card trạng thái (lỗi tải ảnh, chưa có ảnh, chờ nối Drive) chỉ
-           thuộc về chế độ Lưới — ở chế độ Sách ảnh thì giấu đi. */
+           thuộc về chế độ Lưới — ở chế độ Album ảnh thì giấu đi. */
         stateArea.hidden = phViewMode === "book" || !stateArea.innerHTML;
       }
       function showSkeleton() {
@@ -164,6 +164,7 @@
 
       /* ---------- Danh sách ảnh ---------- */
       let listVersion = 0;
+      let lastGalleryRequest = 0;
       let deferredList = null;
       function rememberList(list) {
         try {
@@ -186,6 +187,7 @@
       function loadList() {
         if (!BRIDGE_URL) { showNotConnected(); return Promise.resolve(false); }
         const version = ++listVersion;
+        lastGalleryRequest = Date.now();
         deferredList = null;
         if (!files.length) showSkeleton();
         return jsonp({ action: "list" }).then(function (res) {
@@ -405,9 +407,9 @@
         buildBook();
       }
 
-      /* Sách và lưới dùng chung danh sách tệp. */
-      var phViewMode = "grid";
-      try { var svMode = window.localStorage.getItem("ph-view-mode"); phViewMode = (svMode === "book" || svMode === "carousel") ? "book" : "grid"; } catch (e) {}
+      /* Sách và lưới dùng chung danh sách tệp — mặc định mở Album ảnh để đồng bộ với Album 3D. */
+      var phViewMode = "book";
+      try { var svMode = window.localStorage.getItem("ph-view-mode"); phViewMode = svMode === "grid" ? "grid" : "book"; } catch (e) {}
       var sbRoot = document.getElementById("sbRoot");
       var vtBook = document.getElementById("vtBook");
       var vtGrid = document.getElementById("vtGrid");
@@ -422,17 +424,45 @@
       function buildBook() {
         var items = files.map(function (f, i) {
           var vid = (f.kind === "video" || (f.mimeType || "").indexOf("video/") === 0);
-          return { src: vid ? f.thumb : bookPhotoURL(f), thumb: f.thumb, title: f.name || "", place: f.createdTime ? fmtDate(f.createdTime).split(' · ')[0] : '', fileIndex: i, video: vid };
+          var m = metaOf(f.id);
+          return {
+            src: vid ? f.thumb : bookPhotoURL(f),
+            createdTime: f.createdTime,
+            thumb: f.thumb,
+            title: f.name || "",
+            caption: (m && m.caption) || "",
+            place: f.createdTime ? fmtDate(f.createdTime).split(' · ')[0] : '',
+            fileIndex: i,
+            video: vid
+          };
         });
         if (!items.length) {
           SAMPLE_ITEMS.forEach(function (sf) {
-            items.push({ src: sf.thumb, thumb: sf.thumb, title: sf.name, place: "Ảnh mẫu", fileIndex: -1, sample: true });
+            items.push({ src: sf.thumb, thumb: sf.thumb, title: sf.name, caption: "", place: "Ảnh mẫu", fileIndex: -1, sample: true });
           });
         }
         sbItems = items;
         applyViewMode();
         if (window.__sb) window.__sb.setItems(items);
         else window.__sbPending = items;
+        document.dispatchEvent(new CustomEvent("app:galleryupdated", { detail: { files: files.slice() } }));
+        document.dispatchEvent(new CustomEvent("app:bookitems", {
+          detail: {
+            items: items.slice(),
+            countText: countLabel ? countLabel.textContent : ""
+          }
+        }));
+      }
+      var isAlbumInViewport = false;
+      if ("IntersectionObserver" in window) {
+        var phSec = document.getElementById("view-photos");
+        if (phSec) {
+          new IntersectionObserver(function (entries) {
+            isAlbumInViewport = !!(entries[0] && entries[0].isIntersecting);
+            window.__sbActive = phViewMode === "book" && isAlbumInViewport;
+            if (window.__sbActive && window.__sb) window.__sb.refresh();
+          }, { threshold: 0.12 }).observe(phSec);
+        }
       }
       function applyViewMode() {
         var bk = phViewMode === "book";
@@ -440,7 +470,7 @@
         grid.hidden = bk;
         sbRoot.hidden = !bk;
         if (filterBar) filterBar.hidden = bk;
-        window.__sbActive = bk && document.body.classList.contains("ph-view");
+        window.__sbActive = bk && (isAlbumInViewport || document.body.classList.contains("ph-view"));
         stateArea.hidden = bk || !stateArea.innerHTML;
         if (vtBook) { vtBook.classList.toggle("active", bk); vtBook.setAttribute('aria-pressed', String(bk)); }
         if (vtGrid) { vtGrid.classList.toggle("active", !bk); vtGrid.setAttribute('aria-pressed', String(!bk)); }
@@ -456,13 +486,13 @@
       function openBookItem(index) {
         var it = sbItems[index];
         if (!it) return;
-        if (it.sample) { pop(); toast("Ảnh mẫu để xem thử hiệu ứng mở sách — ảnh thật của nhóm sẽ nằm trên các trang này."); return; }
+        if (it.sample) { pop(); toast("Ảnh mẫu để xem thử hiệu ứng mở album ảnh — ảnh thật của nhóm sẽ nằm trên các trang này."); return; }
         if (it.fileIndex >= 0) { pop(); openLightbox(it.fileIndex); }
       }
       sbOpenBtn.addEventListener('click', function () { openBookItem(window.__sb.index()); });
       sbRoot.addEventListener('book:open', function (e) { openBookItem(e.detail); });
       document.addEventListener("app:viewchange", function () {
-        window.__sbActive = phViewMode === "book" && document.body.classList.contains("ph-view");
+        window.__sbActive = phViewMode === "book" && (isAlbumInViewport || document.body.classList.contains("ph-view"));
         if (window.__sbActive && window.__sb) window.__sb.refresh();
       });
 
@@ -494,7 +524,7 @@
         var uri = sampleURI(sp.pal[0], sp.pal[1], sp.kind, sp.sun);
         return { thumb: uri, view: uri, name: "Ảnh mẫu " + (i + 1), kind: "image", sample: true };
       });
-      buildBook(); /* dựng sách ngay (có ảnh mẫu) để bấm Sách ảnh là xem được liền, dữ liệu Drive về sau sẽ tự thay */
+      buildBook(); /* dựng sách ngay (có ảnh mẫu) để bấm Album ảnh là xem được liền, dữ liệu Drive về sau sẽ tự thay */
 
       /* ---------- Trình xem ảnh (Lucian #061, đã đổi tên class/function cho khớp trang) ---------- */
       var lbView = document.getElementById("lbView");
@@ -1117,7 +1147,10 @@
         });
       }
 
-      /* Global bridges for Hội bạn (Personal member albums & click-to-open Lightbox) */
+      /* Global bridges for Hội bạn & R3F 3D Album Book */
+      window.__getBookItems = function () { return sbItems.slice(); };
+      window.__openBookItem = openBookItem;
+      window.__triggerGalleryRefresh = function () { if (refreshBtn) refreshBtn.click(); };
       window.__getGalleryFiles = function () { return files; };
       window.__ensureGalleryLoaded = function () {
         if (!window.calendarUser || !BRIDGE_URL) return;
@@ -1149,16 +1182,37 @@
         handleFiles(fileList);
       };
 
-      /* Chỉ tải Drive khi mở mục ảnh, giữ lại kết quả khi chuyển qua lại. */
+      /* Tự động tải danh sách ảnh Drive một cách lazy khi đã vào trang hoặc cuộn gần tới Album 3D. */
       var galleryStarted = false;
       function startGallery() {
         refreshGalleryMetaUI();
-        if (!window.calendarUser || galleryStarted || !document.body.classList.contains('entered') || document.getElementById('view-photos').hidden) return;
+        if (!window.calendarUser || galleryStarted || !document.body.classList.contains('entered')) return;
         galleryStarted = true;
         if (BRIDGE_URL) restoreList();
         loadList();
       }
-      document.addEventListener('app:viewchange', function () { updateSoundBtn(); startGallery(); });
-      document.addEventListener('app:entered', startGallery);
+      document.addEventListener('app:viewchange', function (e) {
+        updateSoundBtn();
+        if (e.detail?.view === 'photos' && galleryStarted && !uploading && !lbOpen &&
+            Date.now() - lastGalleryRequest > 30000) loadList();
+      });
+      document.addEventListener('app:entered', function () {
+        setTimeout(startGallery, 900);
+      });
+      if (document.body.classList.contains('entered')) {
+        setTimeout(startGallery, 650);
+      }
+      if ("IntersectionObserver" in window) {
+        var albumTrigger = document.getElementById("stage-album-book") || document.getElementById("view-photos");
+        if (albumTrigger) {
+          var galIo = new IntersectionObserver(function (entries) {
+            if (entries[0] && entries[0].isIntersecting) {
+              startGallery();
+              if (galleryStarted) galIo.disconnect();
+            }
+          }, { rootMargin: "1400px 0px" });
+          galIo.observe(albumTrigger);
+        }
+      }
       })();
     

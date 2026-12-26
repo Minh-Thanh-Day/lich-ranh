@@ -1,0 +1,1283 @@
+/* ============================================================================
+   REACT THREE FIBER 3D INTERACTIVE BOOKS — MỘT TRANG DUY NHẤT · HAI QUYỂN SÁCH 3D
+   - Bỏ hoàn toàn 2 khung phẳng 2D bên dưới; tích hợp trực tiếp Lịch rảnh và Album
+     ảnh nhóm Google Drive vào chính các trang giấy 3D của 2 quyển sách R3F!
+   - Quyển 1 (Sổ Lịch 3D): Mỗi trang sách là 1 tuần trong tháng (Tiêu đề + nguyên
+     bản Bảng lịch rảnh tuần + Kèo đi chơi cuối tuần ở dưới), lật trang = chuyển tuần.
+   - Quyển 2 (Album Ảnh 3D): Sách mở đến đâu ảnh thật từ Drive hiện ra đến đó,
+     lật trang 3D trực tiếp bằng nút, dải filmstrip hoặc kéo/vuốt trang.
+   ============================================================================ */
+
+html {
+  overflow-x: clip;
+}
+
+body.scrolly-single-page {
+  background-color: #f6f4fc;
+  overflow-x: clip;
+}
+
+body.scrolly-single-page #sideDock #calPickBtn {
+  display: flex !important;
+}
+
+/* Giữ màn chào #splash gốc che sạch toàn bộ nội dung phía sau khi mới vào web */
+body:not(.entered) #sec-intro,
+body:not(.entered) #stage-calendar-book,
+body:not(.entered) #stage-album-book,
+body:not(.entered) #scrolly3dStage,
+body:not(.entered) #view-photos,
+body:not(.entered) #view-gacha,
+body:not(.entered) #view-members {
+  visibility: hidden;
+}
+
+body.entered #view-photos,
+body.entered #view-gacha,
+body.entered #view-members,
+body.entered main {
+  visibility: visible;
+}
+
+#view-photos #ph-aurora {
+  display: none !important;
+}
+
+/* Giải phóng stacking context để #calPickPanel, #monthsMenu và #lightbox luôn nổi trên sách 3D */
+body.scrolly-single-page main.r3f-calendar-host,
+body.scrolly-single-page #view-photos.r3f-photos-host {
+  z-index: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* Ẩn vùng lịch phẳng dự phòng khi sách 3D R3F đang hoạt động */
+body.scrolly-single-page:not(.no-webgl-books) .r3f-fallback-calendar {
+  display: none !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.scrolly-single-page #view-photos {
+    color-scheme: light;
+    --bg: #f4f1fc;
+    --text: #2b2350;
+    --dim: #726a92;
+    --accent: #6c4cf1;
+    --accent-soft: #ece7ff;
+    --surface: #ffffff;
+    --border: #e6e0f7;
+    --glass-bg: rgba(255, 255, 255, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.84);
+  }
+}
+
+/* ============================================================================
+   SÂN KHẤU REACT THREE FIBER CỐ ĐỊNH DUY NHẤT (#scrolly3dStage)
+   ============================================================================ */
+#scrolly3dStage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#scrolly3dStage canvas {
+  pointer-events: none !important;
+}
+
+.r3f-book-html-wrap {
+  pointer-events: none;
+}
+
+.scrolly3d-loading {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(136, 108, 242, 0.28);
+  box-shadow: 0 10px 26px -8px rgba(45, 33, 96, 0.22);
+  color: #46387a;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.84rem;
+  font-weight: 600;
+  pointer-events: none !important;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.scrolly3d-loading::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(108, 76, 241, 0.26);
+  border-top-color: #6c4cf1;
+  animation: scrollySpin 0.8s linear infinite;
+}
+
+.scrolly3d-loading.is-ready {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@keyframes scrollySpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Các phần tĩnh (Mở đầu, Vòng quay, Hội bạn, Chân trang) nổi trên sân khấu khi cuộn tới */
+#sec-intro,
+#view-gacha,
+#view-members,
+#siteFooter {
+  position: relative;
+  z-index: 6;
+}
+
+#sideDock {
+  z-index: 90;
+}
+
+.gate-acct {
+  z-index: 95;
+}
+
+/* Lightbox xem ảnh lớn & Toast luôn nổi trên cả #sideDock (90) và .gate-acct (95) */
+#view-photos .lightbox {
+  z-index: 220 !important;
+}
+
+#view-photos .toast {
+  z-index: 250 !important;
+}
+
+/* ============================================================================
+   MỞ ĐẦU & CÁC ĐƯỜNG BĂNG CUỘN SÁCH 3D (#stage-calendar-book & #stage-album-book)
+   ============================================================================ */
+.scrolly-intro {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 18px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.scrolly-intro-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 660px;
+  padding: 10px 20px 14px;
+  border-radius: 28px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.72), rgba(246, 242, 255, 0.28) 76%, transparent 100%);
+}
+
+.scrolly-intro .hero-mascot-stage {
+  position: relative !important;
+  right: auto !important;
+  top: auto !important;
+  margin: 0 auto 2px !important;
+}
+
+.scrolly-chapter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(140, 114, 245, 0.28);
+  box-shadow: 0 8px 20px -10px rgba(68, 48, 148, 0.24);
+  color: #5a42c4;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.scrolly-chapter-pill .pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #8f72ff, #6c4cf1);
+}
+
+.scrolly-intro-title {
+  margin: 8px 0 4px;
+  font-family: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: clamp(2rem, 4.4vw, 3.15rem);
+  line-height: 1.06;
+  font-weight: 800;
+  color: #2b2350;
+  text-shadow: 0 2px 16px rgba(255, 255, 255, 0.88);
+}
+
+.scrolly-intro-title .intro-accent {
+  color: #6c4cf1;
+  position: relative;
+  display: inline-block;
+}
+
+.scrolly-intro-title .intro-accent::after {
+  content: "";
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  bottom: 2px;
+  height: 7px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ffd86b, #ffbe55);
+  opacity: 0.85;
+  z-index: -1;
+}
+
+.scrolly-intro-sub {
+  margin: 2px 0 10px;
+  color: #5d5482;
+  font-size: clamp(0.92rem, 1.45vw, 1.06rem);
+  font-weight: 600;
+}
+
+.scrolly-cue-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 17px;
+  border-radius: 999px;
+  border: 1px solid rgba(124, 96, 240, 0.34);
+  background: rgba(255, 255, 255, 0.9);
+  color: #5238c2;
+  font-family: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -10px rgba(72, 48, 166, 0.28);
+}
+
+.r3f-book-scroll-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  pointer-events: none !important;
+}
+
+.r3f-book-scroll-stage--calendar {
+  z-index: 5;
+  height: 225vh;
+  min-height: 1500px;
+}
+
+.hero.calendar-intro {
+  width: fit-content;
+  margin-left: max(88px, (100% - 1160px) / 2);
+  padding: 12px 0 0;
+  pointer-events: auto;
+}
+@media (max-width: 1023px) {
+  .hero.calendar-intro { margin-left: 4vw; }
+}
+@media (max-width: 680px) {
+  .calendar-intro h1.title { font-size: min(8vw, 38px); margin-top: 45px; }
+  .calendar-intro .badge { font-size: min(3vw, 12px); padding-inline: 8px; }
+}
+
+.r3f-book-scroll-stage--album {
+  height: 235vh;
+  min-height: 1580px;
+}
+
+.scrolly-runway-sticky {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none !important;
+}
+
+.scrolly-stage-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 15px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(145, 118, 244, 0.26);
+  box-shadow: 0 10px 24px -10px rgba(46, 33, 98, 0.18);
+  color: #4a3b7c;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.scrolly-stage-hint strong {
+  color: #6c4cf1;
+  font-weight: 800;
+}
+
+.scrolly-bridge-head {
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 18px 18px 8px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.scrolly-bridge-head h2 {
+  margin: 8px 0 4px;
+  font-family: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: clamp(1.55rem, 3vw, 2.2rem);
+  line-height: 1.14;
+  font-weight: 800;
+  color: #2b2350;
+}
+
+.scrolly-bridge-head h2 span {
+  color: #7c5cf3;
+}
+
+.scrolly-bridge-head p {
+  margin: 0;
+  color: #655c8a;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+/* ============================================================================
+   BỀ MẶT TRANG GIẤY 3D CỦA QUYỂN 1: SỔ LỊCH RẢNH 3D (TỪNG TUẦN TRONG THÁNG)
+   ============================================================================ */
+.r3f-page-surface {
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 15% 10%, rgba(168, 146, 255, 0.08), transparent 44%),
+    linear-gradient(180deg, #fdfcff 0%, #f7f4fe 100%);
+  border-radius: 14px;
+  padding: 16px 18px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(124, 96, 240, 0.28) transparent;
+  color: #2b2350;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  box-shadow: inset 0 0 0 1px rgba(212, 202, 245, 0.85);
+  user-select: none;
+}
+
+/* Bóng nếp gáy sách chân thực ở mép trong của trang Trái và trang Phải */
+.r3f-page-surface--left {
+  border-radius: 16px 6px 6px 16px;
+  box-shadow:
+    inset -22px 0 28px -18px rgba(56, 38, 118, 0.18),
+    inset 0 0 0 1px rgba(212, 202, 245, 0.85);
+}
+
+.r3f-page-surface--right {
+  border-radius: 6px 16px 16px 6px;
+  box-shadow:
+    inset 22px 0 28px -18px rgba(56, 38, 118, 0.18),
+    inset 0 0 0 1px rgba(212, 202, 245, 0.85);
+}
+
+.r3f-book-week-page {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 100%;
+}
+
+/* 2. Tinh chỉnh gọn đẹp nguyên bản Bảng lịch rảnh tuần trên trang sách 3D */
+.r3f-page-surface:not(.is-mobile-page) .board-desktop {
+  display: block !important;
+}
+
+.r3f-page-surface:not(.is-mobile-page) .board-mobile {
+  display: none !important;
+}
+
+.r3f-page-surface.is-mobile-page .board-desktop {
+  display: none !important;
+}
+
+.r3f-page-surface.is-mobile-page .board-mobile {
+  display: grid !important;
+  gap: 8px;
+}
+
+.r3f-page-surface .card.board {
+  margin: 0;
+  padding: 13px 14px 12px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 12px 28px -14px rgba(45, 33, 94, 0.16);
+}
+
+.r3f-page-surface .board-week-title {
+  font-size: 1.15rem !important;
+}
+
+.r3f-page-surface table.grid {
+  border-spacing: 3px 5px;
+}
+
+.r3f-page-surface table.grid th.name-col {
+  width: 116px;
+}
+
+.r3f-page-surface table.grid th.budget-col {
+  width: 72px;
+}
+
+.r3f-page-surface .board-desktop .day-cell,
+.r3f-page-surface .board-desktop .budget-btn {
+  min-height: 50px;
+  padding: 5px 3px;
+  font-size: 12.5px;
+}
+
+.r3f-page-surface .avatar-44 {
+  width: 38px;
+  height: 38px;
+}
+
+.r3f-page-surface .add-person-btn {
+  margin-top: 8px;
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+/* 3. Thẻ "Kèo đi chơi cuối tuần cả hội" ở dưới trang sách (đúng bố cục gọn đẹp của Ảnh 3) */
+.r3f-keo-card {
+  margin-top: auto;
+  padding: 12px 16px 13px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid #eae4fb;
+  box-shadow: 0 10px 24px -14px rgba(46, 33, 98, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.r3f-keo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.r3f-keo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #fff3cf;
+  color: #9a6d05;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.r3f-keo-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.r3f-mini-vote {
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid #e4def8;
+  background: #f8f6ff;
+  color: #4f4478;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.r3f-mini-vote.is-go {
+  background: #d9f5e7;
+  border-color: #9be0be;
+  color: #0d7a54;
+}
+
+.r3f-mini-vote.is-no {
+  background: #ffe9e4;
+  border-color: #f6b6a8;
+  color: #c7431d;
+}
+
+.r3f-keo-add-btn {
+  min-height: 28px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  border: 0;
+  background: #6c4cf1;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.r3f-keo-title {
+  margin: 1px 0 0;
+  font-family: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 1.2rem;
+  line-height: 1.2;
+  font-weight: 800;
+  color: #2b2350;
+}
+
+.r3f-keo-sub {
+  margin: 0;
+  color: #776e9a;
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r3f-keo-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.r3f-keo-chip {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(138, 116, 244, 0.22);
+  background: #f3efff;
+  color: #5338c2;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.16s ease;
+}
+
+.r3f-keo-chip:hover {
+  background: #e7e0ff;
+}
+
+.r3f-keo-chip.is-top {
+  background: #fff4d2;
+  border-color: rgba(235, 173, 32, 0.48);
+  color: #966803;
+}
+
+.r3f-keo-chip.is-voted {
+  box-shadow: inset 0 0 0 1.5px #6c4cf1;
+}
+
+.r3f-keo-chip.is-ghost {
+  background: #faf9fe;
+  color: #6b6192;
+  border-style: dashed;
+}
+
+.r3f-keo-chip.is-accent {
+  background: #6c4cf1;
+  color: #ffffff;
+}
+
+/* ============================================================================
+   BỀ MẶT TRANG PHOTOBOOK 3D CỦA QUYỂN 2: ALBUM ẢNH NHÓM 3D (ẢNH THẬT GOOGLE DRIVE)
+   ============================================================================ */
+.r3f-album-page-wrap {
+  box-sizing: border-box;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.r3f-photo-page {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 16px 20px 14px;
+  background:
+    radial-gradient(circle at 86% 12%, rgba(255, 210, 228, 0.18), transparent 36%),
+    linear-gradient(180deg, #fcf9f2 0%, #f7f2e7 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: inset 0 0 0 1px rgba(218, 206, 188, 0.9);
+}
+
+.r3f-photo-page--left {
+  border-radius: 16px 6px 6px 16px;
+  box-shadow:
+    inset -24px 0 30px -18px rgba(68, 48, 118, 0.2),
+    inset 0 0 0 1px rgba(218, 206, 188, 0.9);
+}
+
+.r3f-photo-page--right {
+  border-radius: 6px 16px 16px 6px;
+  box-shadow:
+    inset 24px 0 30px -18px rgba(68, 48, 118, 0.2),
+    inset 0 0 0 1px rgba(218, 206, 188, 0.9);
+}
+
+.r3f-photo-page-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #8b7cb8;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.r3f-photo-sticker {
+  color: #f3a83b;
+  font-size: 0.98rem;
+}
+
+.r3f-polaroid-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 13px 13px 12px;
+  border: 1px solid #ece4d6;
+  box-shadow: 0 14px 30px -14px rgba(52, 36, 102, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.r3f-polaroid-frame:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px -14px rgba(52, 36, 102, 0.3);
+}
+
+.r3f-washi-tape {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 84px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-1.8deg);
+  border-radius: 4px;
+  background: rgba(212, 194, 255, 0.82);
+  box-shadow: 0 2px 6px rgba(60, 42, 120, 0.1);
+  pointer-events: none;
+}
+
+.r3f-polaroid-media {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #efeaf8;
+  display: grid;
+  place-items: center;
+}
+
+.r3f-polaroid-blur {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  object-fit: cover;
+  filter: blur(18px) saturate(1.2);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.r3f-polaroid-img {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-position: center;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.r3f-video-badge {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  bottom: 10px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(28, 20, 58, 0.76);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.r3f-polaroid-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.r3f-polaroid-caption strong {
+  font-family: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #2f2458;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r3f-polaroid-caption span {
+  flex: none;
+  color: #8a7fae;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.r3f-photo-page-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.r3f-page-no {
+  color: #7d70a6;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.r3f-corner-flip-btn {
+  min-height: 28px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 114, 244, 0.3);
+  background: rgba(255, 255, 255, 0.85);
+  color: #5c3fd6;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.r3f-corner-flip-btn:hover {
+  background: #ffffff;
+}
+
+.r3f-photo-end-card {
+  margin: auto;
+  text-align: center;
+  padding: 24px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #4f437c;
+}
+
+.r3f-photo-end-star {
+  color: #9e82f7;
+  font-size: 1.2rem;
+}
+
+.r3f-photo-action-pill {
+  margin-top: 6px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 0;
+  background: #6c4cf1;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ============================================================================
+   THANH ĐIỀU KHIỂN NỔI CHO QUYỂN LỊCH 3D & QUYỂN ALBUM 3D
+   ============================================================================ */
+.r3f-cal-hud,
+.r3f-album-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+.r3f-cal-hud { position: absolute; }
+
+.r3f-side-paddle {
+  pointer-events: auto;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(138, 114, 244, 0.34);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 24px -8px rgba(40, 26, 94, 0.28);
+  color: #5a3dd6;
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.r3f-side-paddle:hover {
+  background: #ffffff;
+  transform: translateY(-50%) scale(1.06);
+}
+
+.r3f-side-paddle.is-left {
+  left: 92px;
+}
+
+.r3f-side-paddle.is-right {
+  right: 18px;
+}
+
+/* Dải chọn nhanh các tuần trong tháng dưới chân Sổ Lịch 3D */
+.r3f-cal-weekstrip {
+  pointer-events: auto;
+  position: absolute;
+  left: calc(50% + 28px);
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(140, 114, 244, 0.3);
+  box-shadow: 0 12px 28px -10px rgba(40, 26, 96, 0.24);
+  max-width: calc(100vw - 120px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.r3f-cal-weekstrip::-webkit-scrollbar {
+  display: none;
+}
+
+.r3f-weekstrip-month {
+  padding: 0 8px 0 6px;
+  color: #5a3fd4;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.r3f-week-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #594f82;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.r3f-week-tab small {
+  opacity: 0.75;
+  font-size: 0.68rem;
+}
+
+.r3f-week-tab.is-active {
+  background: #6c4cf1;
+  color: #ffffff;
+}
+
+/* Thanh nổi phía trên & dải Filmstrip phía dưới của Quyển Album 3D */
+.r3f-album-topbar {
+  pointer-events: auto;
+  position: absolute;
+  top: 46px;
+  left: calc(50% + 28px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(154, 128, 246, 0.32);
+  box-shadow: 0 12px 28px -10px rgba(45, 32, 102, 0.22);
+  max-width: calc(100vw - 140px);
+}
+
+.r3f-album-status {
+  padding: 0 6px;
+  color: #46377a;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.r3f-album-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.r3f-album-actions::-webkit-scrollbar {
+  display: none;
+}
+
+.r3f-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(138, 114, 244, 0.26);
+  background: #f6f3ff;
+  color: #553ad0;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+
+.r3f-hud-pill.is-primary {
+  background: #6c4cf1;
+  border-color: #6c4cf1;
+  color: #ffffff;
+}
+
+.album-cover-drag {
+  pointer-events: auto;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  cursor: grab;
+}
+.album-cover-drag:active { cursor: grabbing; }
+
+.r3f-album-filmstrip {
+  pointer-events: auto;
+  position: absolute;
+  left: calc(50% + 28px);
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(154, 128, 246, 0.3);
+  box-shadow: 0 12px 28px -10px rgba(45, 32, 102, 0.24);
+}
+
+.r3f-film-thumb {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  overflow: hidden;
+  background: #ece6ff;
+  color: #5a3fd4;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex: none;
+}
+
+.r3f-film-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.r3f-film-thumb.is-active {
+  border-color: #6c4cf1;
+  transform: translateY(-2px);
+}
+
+/* ============================================================================
+   HỘP THOẠI NỔI TẢI ẢNH / LỌC LƯỚI TẤT CẢ ẢNH (#r3fPhotoOverlay)
+   ============================================================================ */
+.r3f-photo-modal[hidden] {
+  display: none !important;
+}
+
+.r3f-photo-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+}
+
+.r3f-photo-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(34, 24, 72, 0.46);
+  backdrop-filter: blur(6px);
+}
+
+.r3f-photo-modal-sheet {
+  position: relative;
+  z-index: 1;
+  width: min(1040px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  border-radius: 28px;
+  background: #f8f5ff;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 28px 70px -16px rgba(28, 18, 68, 0.42);
+  padding: 18px 18px 24px;
+}
+
+.r3f-photo-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px 12px;
+  border-bottom: 1px solid rgba(140, 118, 232, 0.2);
+  margin-bottom: 12px;
+}
+
+.r3f-photo-modal-head strong {
+  font-family: "Baloo 2", "Be Vietnam Pro", sans-serif;
+  font-size: 1.25rem;
+  color: #2b2350;
+}
+
+.r3f-photo-modal-close {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #ece6ff;
+  color: #5438c8;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ============================================================================
+   KHU VỰC TÁCH RIÊNG BÊN DƯỚI ALBUM: VÒNG QUAY GACHA & HỘI BẠN
+   ============================================================================ */
+.scrolly-separated-divider {
+  position: relative;
+  z-index: 6;
+  max-width: 72rem;
+  margin: 32px auto 8px;
+  padding: 0 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #6e6496;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (min-width: 1024px) and (min-height: 481px) {
+  .scrolly-separated-divider,
+  .scrolly-intro {
+    width: calc(100% - 156px);
+    max-width: 1260px;
+    padding-inline: 16px;
+  }
+}
+
+.scrolly-separated-divider::before,
+.scrolly-separated-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(132, 108, 232, 0.32), transparent);
+}
+
+/* ============================================================================
+   RESPONSIVE TRÊN ĐIỆN THOẠI (MÀN HÌNH DỌC <= 1023px)
+   ============================================================================ */
+@media (max-width: 1023px), (max-height: 480px) {
+  .scrolly-runway-sticky {
+    top: max(10px, env(safe-area-inset-top));
+    padding: 0 68px 0 12px;
+  }
+
+  .scrolly-stage-hint {
+    font-size: 0.73rem;
+    padding: 5px 11px;
+    max-width: 100%;
+  }
+
+  .r3f-book-scroll-stage--calendar,
+  .r3f-book-scroll-stage--album {
+    height: 205vh;
+    min-height: 1280px;
+  }
+
+  .r3f-page-surface.is-mobile-page {
+    padding: 12px 10px;
+    border-radius: 16px;
+  }
+
+
+  .r3f-side-paddle {
+    width: 36px;
+    height: 36px;
+    font-size: 1.3rem;
+  }
+
+  .r3f-side-paddle.is-left {
+    left: 6px;
+  }
+
+  .r3f-side-paddle.is-right {
+    right: 6px;
+  }
+
+  .r3f-cal-weekstrip {
+    left: 50%;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 20px);
+    padding: 4px 8px;
+  }
+
+  .r3f-album-topbar {
+    left: 50%;
+    top: calc(min(84px, 10.2vh) + env(safe-area-inset-top, 0px));
+    max-width: calc(100vw - 20px);
+    padding: 5px 9px;
+    gap: 5px;
+  }
+
+  .r3f-album-status {
+    font-size: 0.72rem;
+  }
+
+  .r3f-hud-pill {
+    min-height: 27px;
+    padding: 3px 9px;
+    font-size: 0.71rem;
+  }
+
+  .r3f-album-filmstrip {
+    left: 50%;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 20px);
+    padding: 4px 8px;
+  }
+
+  .r3f-film-thumb {
+    width: 36px;
+    height: 36px;
+  }
+
+}
+
+/* Chế độ dự phòng khi tắt chuyển động hoặc thiếu WebGL */
+.album-fallback-actions { display: none; }
+.no-webgl-books .album-fallback-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px auto;
+  pointer-events: auto;
+}
+.album-fallback-actions button {
+  padding: 10px 16px;
+  background: #623edd;
+  color: white;
+  border: none;
+  border-radius: 24px;
+  font: inherit;
+  cursor: pointer;
+}
+body.no-webgl-books #scrolly3dStage,
+body.no-webgl-books .scrolly3d-loading {
+  display: none !important;
+}
+
+body.no-webgl-books .r3f-book-scroll-stage {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 12px 0;
+}
+
+body.no-webgl-books main.r3f-calendar-host {
+  max-width: 72rem;
+  margin: 0 auto !important;
+  padding: 1rem !important;
+}
+
+
+/* Calendar controls sit on opaque paper. Avoid separate live backdrop
+   surfaces for every cell while compositing the turning pages. */
+.r3f-page-surface, .r3f-page-surface * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.r3f-page-surface { contain: layout paint; will-change: opacity; }
+.r3f-page-surface { touch-action: pan-y pinch-zoom; }
+.r3f-page-surface img { -webkit-user-drag: none; }
+@media (hover:hover) and (pointer:fine) {
+  .r3f-page-surface { cursor: grab; }
+  .r3f-page-surface:active { cursor: grabbing; }
+}
+.r3f-page-surface { color:#282044; text-rendering:optimizeLegibility; }
+.r3f-page-surface .grid th, .r3f-page-surface .grid th .th-date { font-size:13px; font-weight:700; color:#574878; }
+.r3f-page-surface .board-desktop .day-cell { padding-inline: 1px; font-size:13px; }
+.r3f-page-surface .day-cell span { min-width:0; overflow-wrap:break-word; }
+.r3f-page-surface .grid { table-layout:fixed; }
+.r3f-page-surface .grid :is(.day-cell,.budget-btn) { font-size:14px; }
+.r3f-page-surface .p2-week-head { flex-wrap:wrap; gap:6px; }
+.r3f-page-surface .p2-week-controls { flex-wrap:wrap; }
+.r3f-page-surface .cal-hint, .r3f-page-surface .r3f-keo-sub { color:#554872; }

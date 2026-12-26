@@ -1,0 +1,20 @@
+{
+  "name": "lich-ranh-r3f-scrollytelling",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src-r3f/index.jsx --bundle --format=iife --minify --target=es2020 --outfile=scrolly3d.bundle.js"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.0.6",
+    "@react-three/fiber": "^9.8.2",
+    "@types/three": "^0.188.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "three": "^0.183.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.2"
+  }
+}

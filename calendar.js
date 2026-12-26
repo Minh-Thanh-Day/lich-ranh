@@ -337,6 +337,7 @@
         var viewKey = calViewMonth || state.activeMonth || todayKey().slice(0, 7);
         var parts = viewKey.split("-");
         var y = Number(parts[0]), mo = Number(parts[1]);
+        var currentWeek = weekDatesOf(selectedDay || todayKey());
         var lead = ((new Date(y, mo - 1, 1).getDay()) + 6) % 7; /* Thứ 2 = 0 */
         var daysInMonth = new Date(y, mo, 0).getDate();
         var today = todayKey();
@@ -352,6 +353,7 @@
           var hol = holidayOf(key);
           var hasNote = state.people.some(function (pp) { return cellNoteOn(pp.id, key) !== ""; });
           var cls = "cal-day press";
+          if (currentWeek.includes(key)) cls += " in-week";
           if (key === today) cls += " today";
           if (key === selectedDay || key === calPeekDay) cls += " selected";
           if (key === justTappedDay) cls += " anim-pop";
@@ -517,8 +519,8 @@
           });
         });
       }
-      function budgetOf(personId) {
-        var wk = activeWeekKey();
+      function budgetOf(personId, weekKeyOverride) {
+        var wk = weekKeyOverride || activeWeekKey();
         var m = (wk && state.budgets[wk]) || {};
         return Object.prototype.hasOwnProperty.call(m, personId) ? m[personId] : null;
       }
@@ -715,11 +717,10 @@
         }
         html += "</section></div>";
 
-        html += "</div>";
-
-        root.innerHTML = html;
+        root.innerHTML = html + "</div>";
         justTappedDay = null;
         lxLastMonth = state.activeMonth;
+        document.dispatchEvent(new CustomEvent("app:calendarbook"));
       }
 
       /* Phân tích trùng buổi thông minh trong tuần đang xem */
@@ -945,6 +946,7 @@
         root.innerHTML = html;
         lxLastEventsKey = eventsKey;
         justVotedKey = null;
+        document.dispatchEvent(new CustomEvent("app:calendarbook"));
       }
 
       function syncIdentityToGlobals(forcedPerson) {
@@ -1081,6 +1083,7 @@
         editable = value;
         document.querySelectorAll('#app,#events-root,#gacha-root,#members-root,#add-event-btn,[data-dock-action="bg"],#change-bg-btn,#monthsMenu,#calPickPanel')
           .forEach(el => { el.inert = !value; });
+        document.dispatchEvent(new CustomEvent("app:calendarbook"));
       }
 
       function statusMessage(kind, text) {
@@ -1090,6 +1093,7 @@
         document.getElementById('sync-actions').hidden = kind !== 'error';
         download.hidden = discard.hidden = !pending;
         retry.hidden = conflict;
+        document.dispatchEvent(new CustomEvent("app:calendarbook"));
       }
 
       function draftKey() {
@@ -1423,7 +1427,7 @@
         });
       }
 
-      function copyLastWeekForMe() {
+      function copyLastWeekForMe(weekKeyOverride) {
         var me = currentUserPerson();
         if (!me) {
           if (!state.people.length) { p2Toast("Chưa có thành viên nào trong bảng."); return; }
@@ -1440,17 +1444,18 @@
             b.addEventListener("click", function () {
               var p = personById(Number(b.getAttribute("data-cp-id")));
               closeDialog();
-              if (p) runCopyLastWeek(p);
+              if (p) runCopyLastWeek(p, weekKeyOverride);
             });
           });
           return;
         }
-        runCopyLastWeek(me);
+        runCopyLastWeek(me, weekKeyOverride);
       }
 
-      function runCopyLastWeek(person) {
-        if (!selectedDay) return;
-        var curDates = weekDatesOf(selectedDay);
+      function runCopyLastWeek(person, weekKeyOverride) {
+        var baseDay = weekKeyOverride || selectedDay;
+        if (!baseDay) return;
+        var curDates = weekDatesOf(baseDay);
         var curMon = parseDateKey(curDates[0]);
         var prevDates = [];
         for (var i = 0; i < 7; i++) {
@@ -1520,10 +1525,10 @@
         });
       }
 
-      function openBudgetDialog(person) {
+      function openBudgetDialog(person, weekKeyOverride) {
         formError = null;
-        var current = budgetOf(person.id);
-        var weekKey = activeWeekKey();
+        var weekKey = weekKeyOverride || activeWeekKey();
+        var current = budgetOf(person.id, weekKey);
         var weekMonday = weekKey ? parseDateKey(weekKey) : null;
         var budgetLabel = "Số tiền cho tuần " + (weekMonday ? weekLabel(weekMonday) : "") + " (VNĐ)";
         var budgetSpans = "";
@@ -2418,7 +2423,7 @@
           quickPaint.brush = btn.getAttribute("data-brush") || "";
           renderBoard();
         } else if (action === "copy-prev-week") {
-          copyLastWeekForMe();
+          copyLastWeekForMe(btn.getAttribute("data-week") || null);
         } else if (action === "make-event") {
           var mDate = btn.getAttribute("data-date") || "";
           var mSlot = btn.getAttribute("data-slot") || "";
@@ -2444,7 +2449,7 @@
           if (person) openCellPopover(person, btn.getAttribute("data-date"), btn);
         } else if (action === "budget") {
           var bp = personById(id);
-          if (bp) openBudgetDialog(bp);
+          if (bp) openBudgetDialog(bp, btn.getAttribute("data-week") || null);
         } else if (action === "avatar") {
           var ap = personById(id);
           if (ap) openAvatarDialog(ap, state.people.indexOf(ap));
@@ -2677,6 +2682,309 @@
             });
           });
         }
+      };
+
+      /* Cầu nối chuyên biệt cho Quyển Sách Lịch 3D (React Three Fiber):
+         - Mỗi trang của quyển sách 3D là 1 tuần trong tháng
+         - Chỉ giữ đúng 3 phần: Tiêu đề bên trên + Bảng lịch rảnh tuần (nguyên mẫu) + Kèo đi chơi cuối tuần ở dưới */
+      function getMonthWeeksList(monthKey) {
+        var mk = monthKey || state.activeMonth || todayKey().slice(0, 7);
+        var parts = mk.split("-");
+        var y = Number(parts[0]), m = Number(parts[1]);
+        if (!y || !m) return [];
+        var firstDay = new Date(y, m - 1, 1);
+        var lastDay = new Date(y, m, 0);
+        var curMon = mondayOf(firstDay);
+        var out = [];
+        while (curMon <= lastDay) {
+          out.push(dateKeyOf(curMon));
+          curMon = new Date(curMon.getFullYear(), curMon.getMonth(), curMon.getDate() + 7);
+        }
+        return out;
+      }
+
+      function openBookEventDetailDialog(evId) {
+        var ev = null;
+        state.events.forEach(function (x) { if (x.id === evId) ev = x; });
+        if (!ev) { openEventDialog(); return; }
+        var goCount = 0, noCount = 0;
+        Object.keys(ev.votes || {}).forEach(function (pid) {
+          if (ev.votes[pid] === "go") goCount++;
+          if (ev.votes[pid] === "no") noCount++;
+        });
+        var voteRows = state.people.map(function (person, idx) {
+          var choice = (ev.votes && ev.votes[person.id]) || null;
+          return "<li>" + avatarHTML(person, idx, "avatar-32") +
+            '<span class="who">' + esc(person.name) + "</span>" +
+            '<button type="button" class="vote-btn press' + (choice === "go" ? " go-on" : "") + '" data-action="vote" data-event="' + ev.id + '" data-id="' + person.id + '" data-choice="go">✓ Đi</button>' +
+            '<button type="button" class="vote-btn press' + (choice === "no" ? " no-on" : "") + '" data-action="vote" data-event="' + ev.id + '" data-id="' + person.id + '" data-choice="no">✕ Không đi</button></li>';
+        }).join("");
+        var checklist = Array.isArray(ev.checklist) ? ev.checklist : [];
+        var clRows = checklist.map(function (item) {
+          var assignee = item.assigneeId ? personById(item.assigneeId) : null;
+          return '<li class="p3-cl-item' + (item.done ? " is-done" : "") + '">' +
+            '<button type="button" class="p3-cl-check" data-action="toggle-cl" data-event="' + ev.id + '" data-id="' + item.id + '">' + (item.done ? ICON_CHECK_SM : "") + "</button>" +
+            '<span class="p3-cl-text">' + esc(item.text) + "</span>" +
+            (assignee ? '<span class="p3-cl-assignee">' + esc(assignee.name) + "</span>" : "") +
+            '<button type="button" class="p3-cl-del" data-action="del-cl" data-event="' + ev.id + '" data-id="' + item.id + '">' + ICON_X + "</button></li>";
+        }).join("");
+        var assigneeOpts = '<option value="">Ai mang?</option>' + state.people.map(function (p) {
+          return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+        }).join("");
+        openDialog("Kèo đi chơi · " + ev.title,
+          '<p style="margin:0 0 0.5rem;color:var(--dim);font-size:0.88rem">' + esc(formatDateKey(ev.startDate)) + " → " + esc(formatDateKey(ev.endDate)) + (ev.note ? " · " + esc(ev.note) : "") + "</p>" +
+          '<div class="votes-wrap"><div class="votes-head"><p class="event-block-title">Ai đi chuyến này?</p><span class="spacer"></span>' +
+          '<span class="count-pill count-go">Đi: ' + goCount + '</span><span class="count-pill count-no">Không đi: ' + noCount + '</span></div>' +
+          '<ul class="vote-list">' + voteRows + "</ul></div>" +
+          '<div class="p3-cl-wrap" style="margin-top:0.85rem"><p class="event-block-title">Checklist đồ cần mang</p>' +
+          (clRows ? '<ul class="p3-cl-list">' + clRows + "</ul>" : "") +
+          '<form class="p3-cl-add-row" data-cl-form="' + ev.id + '">' +
+          '<input type="text" class="p3-cl-input" name="text" placeholder="VD: Loa, bài Uno, máy ảnh…" maxlength="80" />' +
+          '<select class="p3-cl-sel" name="assignee">' + assigneeOpts + "</select>" +
+          '<button type="submit" class="p3-cl-add-btn">+ Thêm</button></form></div>' +
+          '<div class="dialog-actions" style="margin-top:1rem">' +
+          '<button type="button" class="btn-delete-text" data-action="remove-event" data-id="' + ev.id + '" onclick="setTimeout(function(){var b=document.getElementById(\'backdrop\');},10)">Xoá sự kiện</button>' +
+          '<span class="spacer"></span>' +
+          '<button type="button" class="btn-save press" id="dlg-ok-ev">Đóng</button></div>');
+        var okB = document.getElementById("dlg-ok-ev");
+        if (okB) okB.addEventListener("click", closeDialog);
+      }
+
+      function renderBookKeoCardHTML(weekDates) {
+        var wkStart = weekDates[0];
+        var wkEnd = weekDates[6];
+        var chosenEv = null;
+        for (var i = 0; i < state.events.length; i++) {
+          var ev = state.events[i];
+          if (ev.startDate <= wkEnd && ev.endDate >= wkStart) { chosenEv = ev; break; }
+        }
+        if (!chosenEv && state.events.length > 0) chosenEv = state.events[0];
+
+        if (!chosenEv) {
+          return (
+            '<section class="r3f-keo-card" aria-label="Kèo đi chơi cuối tuần cả hội">' +
+              '<div class="r3f-keo-top">' +
+                '<span class="r3f-keo-badge">⏰ Sắp diễn ra</span>' +
+                '<button type="button" class="r3f-keo-add-btn press" data-r3f-new-event="' + esc(wkDatesWeekend(weekDates)) + '">+ Thêm sự kiện</button>' +
+              '</div>' +
+              '<h3 class="r3f-keo-title">Kèo đi chơi cuối tuần cả hội</h3>' +
+              '<p class="r3f-keo-sub">Vote địa điểm · Chốt ngân sách · Lưu vào lịch chung</p>' +
+              '<div class="r3f-keo-chips">' +
+                '<button type="button" class="r3f-keo-chip is-accent" data-r3f-new-event="' + esc(wkDatesWeekend(weekDates)) + '">+ Lên kèo tuần này ngay</button>' +
+              '</div>' +
+            '</section>'
+          );
+        }
+
+        var cd = countdownInfo(chosenEv.startDate, chosenEv.endDate);
+        var me = currentUserPerson();
+        var myId = me ? me.id : (state.people.length ? state.people[0].id : 0);
+        var myVote = myId && chosenEv.votes ? chosenEv.votes[myId] : null;
+        var goCount = 0, noCount = 0;
+        Object.keys(chosenEv.votes || {}).forEach(function (pid) {
+          if (chosenEv.votes[pid] === "go") goCount++;
+          if (chosenEv.votes[pid] === "no") noCount++;
+        });
+        var places = Array.isArray(chosenEv.places) ? chosenEv.places : [];
+        var maxV = 0;
+        places.forEach(function (pl) {
+          var vl = Array.isArray(pl.votes) ? pl.votes.length : 0;
+          if (vl > maxV) maxV = vl;
+        });
+
+        var chipsHTML = places.slice(0, 4).map(function (pl) {
+          var pVotes = Array.isArray(pl.votes) ? pl.votes : [];
+          var iVoted = myId && pVotes.indexOf(myId) !== -1;
+          var isTop = maxV > 0 && pVotes.length === maxV;
+          return '<button type="button" class="r3f-keo-chip' + (isTop ? " is-top" : "") + (iVoted ? " is-voted" : "") + '" data-action="vote-place" data-event="' + chosenEv.id + '" data-id="' + pl.id + '" title="Bấm để vote địa điểm">' +
+            (isTop ? "👑 " : "") + esc(pl.place) + ' <b>(' + pVotes.length + ')</b></button>';
+        }).join("");
+
+        chipsHTML += '<button type="button" class="r3f-keo-chip is-ghost" data-action="add-place" data-id="' + chosenEv.id + '">+ Địa điểm</button>';
+        chipsHTML += '<button type="button" class="r3f-keo-chip is-ghost" data-r3f-open-ev="' + chosenEv.id + '">Checklist &amp; Vote (' + goCount + ' đi)</button>';
+
+        return (
+          '<section class="r3f-keo-card" aria-label="Kèo đi chơi cuối tuần cả hội">' +
+            '<div class="r3f-keo-top">' +
+              '<span class="r3f-keo-badge">' + ICON_CLOCK + ' ' + esc(cd ? cd.label : "Sắp diễn ra") + '</span>' +
+              '<div class="r3f-keo-top-actions">' +
+                (myId ? (
+                  '<button type="button" class="r3f-mini-vote' + (myVote === "go" ? " is-go" : "") + '" data-action="vote" data-event="' + chosenEv.id + '" data-id="' + myId + '" data-choice="go">✓ Đi (' + goCount + ')</button>' +
+                  '<button type="button" class="r3f-mini-vote' + (myVote === "no" ? " is-no" : "") + '" data-action="vote" data-event="' + chosenEv.id + '" data-id="' + myId + '" data-choice="no">✕ (' + noCount + ')</button>'
+                ) : '') +
+                '<button type="button" class="r3f-keo-add-btn press" data-r3f-new-event="' + esc(wkDatesWeekend(weekDates)) + '">+ Kèo mới</button>' +
+              '</div>' +
+            '</div>' +
+            '<h3 class="r3f-keo-title">' + esc(chosenEv.title) + '</h3>' +
+            '<p class="r3f-keo-sub">' + esc(formatDateKey(chosenEv.startDate)) + ' → ' + esc(formatDateKey(chosenEv.endDate)) + (chosenEv.note ? ' · ' + esc(chosenEv.note) : ' · Vote địa điểm · Chốt lịch chung') + '</p>' +
+            '<div class="r3f-keo-chips">' + chipsHTML + '</div>' +
+          '</section>'
+        );
+      }
+
+      function wkDatesWeekend(weekDates) {
+        return weekDates[5] || weekDates[0] || todayKey();
+      }
+
+      function renderWeekBookPageHTML(mondayKey) {
+        var monDate = parseDateKey(mondayKey) || mondayOf(new Date());
+        var normMonKey = dateKeyOf(mondayOf(monDate));
+        var week = weekDatesOf(normMonKey);
+        var weekMon = mondayOf(monDate);
+        var me = currentUserPerson();
+        var meId = me ? me.id : null;
+
+        var html = '<div class="r3f-book-week-page"' + (!editable ? " inert" : "") + '>';
+
+        html += '<section class="card board' + (quickPaint.on ? " is-painting" : "") + '" aria-label="Bảng lịch rảnh tuần ' + weekLabel(weekMon) + '">';
+        html += '<div class="p2-week-head"><h2 class="board-week-title">Tuần ' + weekLabel(weekMon) + '</h2>' +
+          '<div class="p2-week-controls">' +
+            '<div class="p2-quick-inline" role="toolbar" aria-label="Công cụ điền lịch nhanh">' +
+              '<button type="button" class="p2-tool-btn' + (quickPaint.on ? " is-on" : "") + '" data-action="toggle-paint" aria-pressed="' + (quickPaint.on ? "true" : "false") + '">' +
+                '<span class="p2-switch-dot" aria-hidden="true"></span>' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.6 3.6 5.8 5.8L8.2 21.6H2.4v-5.8L14.6 3.6Z"/><path d="M12 6.2 17.8 12"/></svg>' +
+                'Tô nhanh' + (quickPaint.on ? ": Bật" : "") + '</button>' +
+              '<button type="button" class="p2-tool-btn" data-action="copy-prev-week" data-week="' + normMonKey + '" title="Chép lịch rảnh tuần trước">' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="3"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
+                'Chép tuần trước</button>' +
+            '</div>' +
+            '<div class="p2-week-nav">' +
+              '<button type="button" class="p2-wk-btn" data-r3f-week-step="-1" aria-label="Lật về tuần trước">‹ Tuần trước</button>' +
+              '<button type="button" class="p2-wk-btn is-today" data-r3f-week-step="today">Hôm nay</button>' +
+              '<button type="button" class="p2-wk-btn" data-r3f-week-step="1" aria-label="Lật sang tuần sau">Tuần sau ›</button>' +
+            '</div>' +
+          '</div></div>';
+
+        if (quickPaint.on) {
+          html += '<div class="p2-brushes" role="radiogroup" aria-label="Chọn cọ tô">' +
+            '<span class="p2-brushes-hint">Chọn cọ:</span>' +
+            P2_BRUSHES.map(function (b) {
+              var label = b || "Tẩy xoá";
+              var sel = quickPaint.brush === b;
+              return '<button type="button" class="p2-brush' + (sel ? " is-selected" : "") + '" data-action="pick-brush" data-brush="' + esc(b) + '" role="radio" aria-checked="' + (sel ? "true" : "false") + '">' + esc(label) + '</button>';
+            }).join("") +
+          '</div>';
+        }
+
+        if (state.people.length === 0) {
+          html += '<div class="empty-box" style="margin-top:0"><p class="big">Chưa có ai trong bảng</p><p>Thêm người đầu tiên để bắt đầu điền lịch.</p></div>';
+        } else {
+          html += '<div class="board-desktop"><table class="grid"><thead><tr><th class="name-col">Tên</th>';
+          week.forEach(function (dk) {
+            var dd = parseDateKey(dk);
+            html += "<th>" + DAYS[(dd.getDay() + 6) % 7] + '<span class="th-date">' + dd.getDate() + "/" + (dd.getMonth() + 1) + "</span></th>";
+          });
+          html += '<th class="budget-col">Tiền</th></tr></thead><tbody>';
+          state.people.forEach(function (person, idx) {
+            var budget = budgetOf(person.id, normMonKey);
+            var isMe = meId != null && person.id === meId;
+            var pRowHTML = '<div class="person-row">' +
+              '<button type="button" class="avatar-btn press" data-action="avatar" data-id="' + person.id + '" aria-label="Đổi ảnh của ' + esc(person.name) + '" title="Đổi ảnh">' + avatarHTML(person, idx, "avatar-44") + "</button>" +
+              '<span class="person-name">' + esc(person.name) + (isMe ? '<span class="gate-me-badge">Bạn</span>' : '') + "</span></div>";
+            html += '<tr class="' + (isMe ? "gate-me-row" : "") + '">';
+            html += '<td><div class="person-cell">' + pRowHTML + "</div></td>";
+            week.forEach(function (dk) { html += "<td>" + dayCellHTML(person, idx, dk, false) + "</td>"; });
+            html += "<td>" + (budget != null
+              ? '<button type="button" class="budget-btn filled press" data-action="budget" data-week="' + normMonKey + '" data-id="' + person.id + '" aria-label="Tiền của ' + esc(person.name) + '">' + formatMoney(budget) + "</button>"
+              : '<button type="button" class="budget-btn unfilled press" data-action="budget" data-week="' + normMonKey + '" data-id="' + person.id + '" aria-label="Tiền của ' + esc(person.name) + '">+ Điền</button>') + "</td>";
+            html += "</tr>";
+          });
+          html += "</tbody></table></div>";
+
+          html += '<div class="board-mobile">';
+          state.people.forEach(function (person, idx) {
+            var budget = budgetOf(person.id, normMonKey);
+            var isMe = meId != null && person.id === meId;
+            var pRowHTML = '<div class="person-row">' +
+              '<button type="button" class="avatar-btn press" data-action="avatar" data-id="' + person.id + '" aria-label="Đổi ảnh của ' + esc(person.name) + '" title="Đổi ảnh">' + avatarHTML(person, idx, "avatar-44") + "</button>" +
+              '<span class="person-name">' + esc(person.name) + (isMe ? '<span class="gate-me-badge">Bạn</span>' : '') + "</span></div>";
+            html += '<div class="person-block' + (isMe ? " gate-me-row" : "") + '">' + pRowHTML;
+            html += '<div class="week-grid">';
+            week.forEach(function (dk) {
+              var dd = parseDateKey(dk);
+              html += '<span class="day-head">' + DAYS_SHORT[(dd.getDay() + 6) % 7] + "<br>" + dd.getDate() + "/" + (dd.getMonth() + 1) + "</span>";
+            });
+            week.forEach(function (dk) { html += dayCellHTML(person, idx, dk, true); });
+            html += "</div>";
+            html += '<button type="button" class="budget-btn-row press ' + (budget != null ? "filled" : "unfilled") + '" data-action="budget" data-week="' + normMonKey + '" data-id="' + person.id + '" aria-label="Tiền của ' + esc(person.name) + '"><span>Tiền</span><span>' + (budget != null ? formatMoney(budget) : "+ Điền") + "</span></button>";
+            html += "</div>";
+          });
+          html += "</div>";
+        }
+        html += '<button type="button" class="add-person-btn press" data-action="add-person">+ Thêm người</button>';
+        html += "</section>";
+
+        /* 3. Phần Kèo đi chơi cuối tuần cả hội ở dưới có sẵn của trang sách (như Ảnh 3) */
+        html += renderBookKeoCardHTML(week);
+        html += "</div>";
+        return html;
+      }
+
+      document.addEventListener("click", function (e) {
+        var newEvBtn = e.target && e.target.closest ? e.target.closest("[data-r3f-new-event]") : null;
+        if (newEvBtn) {
+          var defDate = newEvBtn.getAttribute("data-r3f-new-event") || todayKey();
+          openEventDialog({ startDate: defDate, endDate: defDate });
+          return;
+        }
+        var openEvBtn = e.target && e.target.closest ? e.target.closest("[data-r3f-open-ev]") : null;
+        if (openEvBtn) {
+          openBookEventDetailDialog(Number(openEvBtn.getAttribute("data-r3f-open-ev") || 0));
+        }
+      });
+
+      window.__calendarBookBridge = {
+        getActiveMonth: function () { return state.activeMonth || todayKey().slice(0, 7); },
+        getMonthWeeks: function (mk) { return getMonthWeeksList(mk); },
+        getSelectedMonday: function () { return activeWeekKey() || dateKeyOf(mondayOf(new Date())); },
+        syncActiveWeek: function (mondayKey) {
+          if (!mondayKey) return;
+          var mk = state.activeMonth || mondayKey.slice(0, 7);
+          var wk = weekDatesOf(mondayKey);
+          var matchInActive = wk.find(function (d) { return d.slice(0, 7) === mk; });
+          var targetDay = matchInActive || wk[3] || mondayKey;
+          var targetMk = targetDay.slice(0, 7);
+          if (state.months.indexOf(targetMk) === -1) {
+            state.months.push(targetMk);
+            state.months.sort();
+          }
+          state.activeMonth = targetMk;
+          calViewMonth = targetMk;
+          selectedDay = targetDay;
+          calPeekDay = null;
+          // Week navigation in the WebGL book does not need another copy
+          // of the month grid and summaries in the hidden fallback.
+          document.dispatchEvent(new CustomEvent("app:calendarbook"));
+        },
+        shiftMonthAndGetWeeks: function (dir) {
+          var cur = state.activeMonth || todayKey().slice(0, 7);
+          var nextMk = monthKeyOffset(cur, dir);
+          if (state.months.indexOf(nextMk) === -1) {
+            state.months.push(nextMk);
+            state.months.sort();
+          }
+          state.activeMonth = nextMk;
+          calViewMonth = nextMk;
+          selectedDay = defaultDayFor(nextMk);
+          calPeekDay = null;
+          renderBoard();
+          return getMonthWeeksList(nextMk);
+        },
+        goTodayAndGetState: function () {
+          var tKey = todayKey();
+          var mk = tKey.slice(0, 7);
+          if (state.months.indexOf(mk) === -1) {
+            state.months.push(mk);
+            state.months.sort();
+          }
+          state.activeMonth = mk;
+          calViewMonth = mk;
+          selectedDay = tKey;
+          calPeekDay = null;
+          renderBoard();
+          return { monthKey: mk, weeks: getMonthWeeksList(mk), mondayKey: dateKeyOf(mondayOf(parseDateKey(tKey))) };
+        },
+        renderWeekPageHTML: renderWeekBookPageHTML
       };
 
       /* Cầu nối chung cho members.js & gallery.js (photoMeta, reactions, member profiles) */

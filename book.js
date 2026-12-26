@@ -1,5 +1,5 @@
 
-/* Sách ảnh nhóm có trang bìa cứng 3D & hiệu ứng lật trang mượt (WAAPI compositor-first).
+/* Album ảnh nhóm có trang bìa cứng 3D & hiệu ứng lật trang mượt (WAAPI compositor-first).
    Bản gốc Sketchbook — ThreeUI Community, MIT License, © Meng To.
    - Không reparent DOM giữa lúc lật (gloss tách sẵn 2 mặt trước/sau).
    - Dùng translateZ + rotateY thuần (bỏ skewY/scaleX gây méo ảnh & răng cưa).
@@ -106,13 +106,14 @@
     const cover = node('button', 'album-cover-face');
     cover.type = 'button';
     cover.dataset.cover = '1';
-    cover.setAttribute('aria-label', 'Mở sách ảnh Lằng nhằng không lăng nhăng');
+    cover.setAttribute('aria-label', 'Mở album ảnh Lằng nhằng không lăng nhăng');
 
     const inner = node('span', 'album-cover-inner');
     inner.append(node('span', 'album-cover-badge', 'ALBUM NHÓM'));
 
     const art = node('span', 'album-cover-art');
-    const previewPhotos = pages.filter(p => !p.video && (p.thumb || p.src)).slice(0, 2);
+    const previewPhotos = pages.filter(p => !p.video && !p.sample && (p.thumb || p.src))
+      .sort((a,b) => (Date.parse(b.createdTime) || 0) - (Date.parse(a.createdTime) || 0)).slice(0, 2);
     if (previewPhotos[0]) {
       const p1 = node('span', 'album-cover-peek p1');
       const i1 = new Image();
@@ -148,7 +149,7 @@
     const foot = node('span', 'album-cover-foot');
     const stat = node('span', 'album-cover-stat', countSummary());
     const cta = node('span', 'album-cover-cta');
-    cta.innerHTML = 'Mở sách <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+    cta.innerHTML = 'Mở album ảnh <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
     foot.append(stat, cta);
     inner.append(foot);
 
@@ -222,7 +223,7 @@
       caption.textContent = 'Trang bìa · ' + countSummary();
       previous.disabled = true;
       next.disabled = !pages.length;
-      next.setAttribute('aria-label', 'Mở sách ảnh');
+      next.setAttribute('aria-label', 'Mở album ảnh');
       if (openBtn) openBtn.disabled = true;
     } else {
       const last = Math.min(first + count, pages.length);
