@@ -15,7 +15,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='4' width='28' height='26' rx='8' fill='%236b4bf4'/%3E%3Cpath d='M10 3v5M22 3v5M10 17q6 10 12 0' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>Lịch rảnh công khai</title>
-    <link rel="stylesheet" href="./app.css" />
+    <link rel="stylesheet" href="./app.css?v=2" />
     <link rel="stylesheet" href="./phase2.css" />
     <link rel="stylesheet" href="./phase3.css?v=3" />
     <link rel="stylesheet" href="./phase4.css" />
@@ -1047,6 +1047,7 @@
             </div>
 
             <div class="sb-root" id="sbRoot" hidden>
+              <div class="album-load-state" id="albumLoadState" role="status" aria-live="polite" hidden><span></span><button type="button" id="albumRetryBtn" hidden>Thử lại</button></div>
               <div class="sb-wrap" id="sbWrap">
                 <div class="sb-bar">
                   <div class="sb-status" aria-live="polite" aria-atomic="true"><span id="sbCaptions"></span></div>
@@ -1163,8 +1164,8 @@
     <script defer src="./gacha.js?v=2"></script>
     <script defer src="./members.js"></script>
     <script defer src="./calendar.js?v=7"></script>
-    <script defer src="./gallery.js?v=8"></script>
-    <script defer src="./book.js?v=8"></script>
+    <script defer src="./gallery.js?v=9"></script>
+    <script defer src="./book.js?v=9"></script>
 
     <script defer src="./photo-title.js"></script>
     <script defer src="./vendor/gsap/gsap.min.js"></script>

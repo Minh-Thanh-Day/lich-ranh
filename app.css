@@ -1501,6 +1501,9 @@
   border:1px solid #ffffffdf; box-shadow:0 16px 48px -20px #32225454, inset 0 1px white;
   padding:clamp(12px,2vw,24px); overflow:hidden;
 }
+.album-load-state { display:flex; align-items:center; justify-content:center; gap:12px; margin:0 auto 14px; padding:10px 14px; border-radius:14px; background:#fffdf1; color:#513c91; font-weight:700; text-align:center; }
+.album-load-state[hidden], .album-load-state button[hidden] { display:none; }
+.album-load-state button { border:1px solid #a993ed; border-radius:999px; background:#fff; color:#6242d5; padding:6px 12px; font:inherit; cursor:pointer; }
 .sb-wrap { display:grid; grid-template-columns:minmax(0,1fr); gap:clamp(18px,2.5vw,30px); justify-items:center; }
 .sb-bar, .sb-status, .sb-tools, .sb-stage, .sb-film { display:flex; align-items:center; }
 .sb-bar { width:100%; justify-content:space-between; gap:6px; }

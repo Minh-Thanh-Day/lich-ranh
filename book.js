@@ -279,7 +279,16 @@
     book.replaceChildren(makeCoverFront());
   }
   function render() {
-    if (!pages.length || !window.__sbActive) return;
+    if (!window.__sbActive) return;
+    if (!pages.length) {
+      onCover = true;
+      count = 1;
+      selected = 0;
+      root.classList.add('single');
+      renderCoverStatic();
+      controls();
+      return;
+    }
     count = narrow.matches || pages.length === 1 ? 1 : 2;
     first = startOf(selected);
     root.classList.toggle('single', count === 1);

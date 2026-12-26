@@ -166,6 +166,26 @@
       let listVersion = 0;
       let lastGalleryRequest = 0;
       let deferredList = null;
+      let listInFlight = null;
+      let retryTimer = 0;
+      let retryDelay = 3000;
+      const albumLoadState = document.getElementById('albumLoadState');
+      const albumRetryBtn = document.getElementById('albumRetryBtn');
+      function setAlbumLoadState(message, failed) {
+        if (!albumLoadState) return;
+        albumLoadState.hidden = !message;
+        albumLoadState.querySelector('span').textContent = message || '';
+        if (albumRetryBtn) albumRetryBtn.hidden = !failed;
+      }
+      function scheduleListRetry() {
+        if (files.length || retryTimer || !window.calendarUser) return;
+        retryTimer = setTimeout(function () {
+          retryTimer = 0;
+          if (!document.hidden && navigator.onLine !== false) loadList();
+          else scheduleListRetry();
+        }, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30000);
+      }
       function rememberList(list) {
         try {
           sessionStorage.setItem('lr-album-list', JSON.stringify({at:Date.now(),folder:FOLDER_URL,list}));
@@ -180,20 +200,29 @@
           if (saved && saved.folder === FOLDER_URL && Date.now()-saved.at < 300000 && Array.isArray(saved.list) && saved.list.length) {
             files = saved.list;
             renderGrid();
+            setAlbumLoadState('', false);
             try { document.dispatchEvent(new CustomEvent('app:photosloaded', { detail: files })); } catch (_) {}
           }
         } catch (_) { /* Dùng danh sách mới từ Drive. */ }
       }
       function loadList() {
         if (!BRIDGE_URL) { showNotConnected(); return Promise.resolve(false); }
+        if (listInFlight) return listInFlight;
+        clearTimeout(retryTimer);
+        retryTimer = 0;
         const version = ++listVersion;
         lastGalleryRequest = Date.now();
         deferredList = null;
-        if (!files.length) showSkeleton();
-        return jsonp({ action: "list" }).then(function (res) {
+        if (!files.length) {
+          showSkeleton();
+          setAlbumLoadState('Đang tải ảnh của nhóm từ Drive…', false);
+        }
+        listInFlight = jsonp({ action: "list" }).then(function (res) {
           if (version !== listVersion) return false;
           if (!res || !res.ok) throw new Error((res && res.error) || "bad response");
           const updated = res.files || [];
+          retryDelay = 3000;
+          setAlbumLoadState(updated.length ? '' : 'Album chưa có ảnh hoặc video.', false);
           rememberList(updated);
           if (!files.length || JSON.stringify(files) !== JSON.stringify(updated)) {
             // Giữ nguyên thứ tự đến khi đóng ảnh, kể cả khi có tệp mới trên Drive.
@@ -206,9 +235,15 @@
           if (version !== listVersion) return false;
           if (files.length) { toast('Chưa làm mới được album. Bạn thử lại nhé.', 'err'); return false; }
           showError("Không nối được tới kho ảnh trên Drive. Kiểm tra mạng rồi bấm Thử lại nhé.");
+          setAlbumLoadState('Chưa tải được ảnh từ Drive. Đang thử lại…', true);
+          scheduleListRetry();
           return false;
+        }).finally(function () {
+          listInFlight = null;
         });
+        return listInFlight;
       }
+      if (albumRetryBtn) albumRetryBtn.addEventListener('click', loadList);
 
       function fmtSize(bytes) {
         if (!bytes && bytes !== 0) return "";
@@ -436,11 +471,6 @@
             video: vid
           };
         });
-        if (!items.length) {
-          SAMPLE_ITEMS.forEach(function (sf) {
-            items.push({ src: sf.thumb, thumb: sf.thumb, title: sf.name, caption: "", place: "Ảnh mẫu", fileIndex: -1, sample: true });
-          });
-        }
         sbItems = items;
         applyViewMode();
         if (window.__sb) window.__sb.setItems(items);
@@ -486,7 +516,6 @@
       function openBookItem(index) {
         var it = sbItems[index];
         if (!it) return;
-        if (it.sample) { pop(); toast("Ảnh mẫu để xem thử hiệu ứng mở album ảnh — ảnh thật của nhóm sẽ nằm trên các trang này."); return; }
         if (it.fileIndex >= 0) { pop(); openLightbox(it.fileIndex); }
       }
       sbOpenBtn.addEventListener('click', function () { openBookItem(window.__sb.index()); });
@@ -496,35 +525,7 @@
         if (window.__sbActive && window.__sb) window.__sb.refresh();
       });
 
-      /* Ảnh minh họa cho bản xem trước khi chưa có ảnh trong Drive. */
-      function sampleURI(c1, c2, kind, sun) {
-        var shapes = "";
-        if (kind === "sea") shapes = '<path d="M0 520 Q150 470 300 520 T600 520 V768 H0 Z" fill="#7fb2e5" opacity="0.85"/><path d="M0 590 Q150 545 300 590 T600 590 V768 H0 Z" fill="#5b93d6" opacity="0.9"/>';
-        else if (kind === "forest") shapes = '<path d="M0 768 L0 480 L120 300 L240 480 L330 340 L460 520 L540 420 L600 500 L600 768 Z" fill="#4e7a5a" opacity="0.9"/><path d="M0 768 L0 580 L180 440 L360 580 L480 480 L600 580 L600 768 Z" fill="#3c6247"/>';
-        else if (kind === "city") shapes = '<g fill="#5a4a8a" opacity="0.9"><rect x="30" y="330" width="90" height="438"/><rect x="150" y="250" width="110" height="518"/><rect x="290" y="380" width="80" height="388"/><rect x="400" y="290" width="100" height="478"/><rect x="520" y="360" width="70" height="408"/></g><g fill="#ffe9a8"><rect x="180" y="300" width="16" height="20"/><rect x="215" y="350" width="16" height="20"/><rect x="430" y="340" width="16" height="20"/><rect x="60" y="390" width="16" height="20"/><rect x="320" y="430" width="14" height="18"/></g>';
-        else if (kind === "balloon") shapes = '<g><ellipse cx="150" cy="230" rx="52" ry="64" fill="#ff8fab"/><path d="M118 282 L182 282 L168 330 L132 330 Z" fill="#a26769"/><ellipse cx="430" cy="170" rx="38" ry="48" fill="#ffb703"/><path d="M406 208 L454 208 L444 242 L416 242 Z" fill="#7f5539"/><ellipse cx="330" cy="330" rx="26" ry="33" fill="#8ecae6"/><path d="M314 356 L346 356 L339 380 L321 380 Z" fill="#606c38"/></g><path d="M0 768 L0 620 L200 540 L420 620 L600 560 L600 768 Z" fill="#84a98c" opacity="0.9"/>';
-        else shapes = '<path d="M0 768 L0 500 L170 330 L320 480 L450 300 L600 470 L600 768 Z" fill="#8a7ca8" opacity="0.85"/><path d="M0 768 L0 600 L220 470 L400 590 L600 500 L600 768 Z" fill="#6d5a94"/>';
-        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="768" viewBox="0 0 600 768">'
-          + '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs>'
-          + '<rect width="600" height="768" fill="url(#g)"/>'
-          + (sun ? '<circle cx="' + sun[0] + '" cy="' + sun[1] + '" r="' + sun[2] + '" fill="#fff3b0" opacity="0.95"/>' : "")
-          + shapes + "</svg>";
-        return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-      }
-      var SAMPLE_ITEMS = [
-        { pal: ["#ffd9a0", "#ff8fab"], kind: "hills", sun: [450, 180, 62] },
-        { pal: ["#a8e6ff", "#ffe3f1"], kind: "sea", sun: [130, 150, 54] },
-        { pal: ["#d8f3dc", "#95d5b2"], kind: "forest", sun: null },
-        { pal: ["#cdb4f6", "#7b6fb8"], kind: "city", sun: [500, 130, 44] },
-        { pal: ["#caf0f8", "#ffd6a5"], kind: "balloon", sun: null },
-        { pal: ["#ffe5b4", "#e5989b"], kind: "hills", sun: [160, 200, 70] },
-        { pal: ["#b8e0ff", "#a2d2ff"], kind: "sea", sun: [470, 140, 50] },
-        { pal: ["#e0aaff", "#9d4edd"], kind: "hills", sun: [300, 170, 58] }
-      ].map(function (sp, i) {
-        var uri = sampleURI(sp.pal[0], sp.pal[1], sp.kind, sp.sun);
-        return { thumb: uri, view: uri, name: "Ảnh mẫu " + (i + 1), kind: "image", sample: true };
-      });
-      buildBook(); /* dựng sách ngay (có ảnh mẫu) để bấm Album ảnh là xem được liền, dữ liệu Drive về sau sẽ tự thay */
+      buildBook();
 
       /* ---------- Trình xem ảnh (Lucian #061, đã đổi tên class/function cho khớp trang) ---------- */
       var lbView = document.getElementById("lbView");
@@ -1158,6 +1159,8 @@
           galleryStarted = true;
           restoreList();
           loadList();
+        } else if (!files.length && Date.now() - lastGalleryRequest > 3000) {
+          loadList();
         }
       };
       window.__openGalleryPhotoById = function (fileId) {
@@ -1193,8 +1196,17 @@
       }
       document.addEventListener('app:viewchange', function (e) {
         updateSoundBtn();
-        if (e.detail?.view === 'photos' && galleryStarted && !uploading && !lbOpen &&
-            Date.now() - lastGalleryRequest > 30000) loadList();
+        if (e.detail?.view !== 'photos') return;
+        startGallery();
+        if (galleryStarted && !uploading && !lbOpen &&
+            Date.now() - lastGalleryRequest > (files.length ? 30000 : 3000)) loadList();
+      });
+      window.addEventListener('online', function () {
+        if (galleryStarted && !files.length) loadList();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && galleryStarted && !files.length &&
+            Date.now() - lastGalleryRequest > 3000) loadList();
       });
       document.addEventListener('app:entered', function () {
         setTimeout(startGallery, 900);
